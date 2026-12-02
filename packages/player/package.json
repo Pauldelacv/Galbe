@@ -1,0 +1,40 @@
+{
+  "name": "@galbe/player",
+  "version": "0.4.0",
+  "description": "Galbe embed player: the <galbe-scene> web component, built on @galbe/engine (no React).",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "./src/element.ts",
+    "./dist/*"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./element": "./src/element.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/galbe-player.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@galbe/assets": "workspace:*",
+    "@galbe/core": "workspace:*",
+    "@galbe/engine": "workspace:*",
+    "@galbe/exporters": "workspace:*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "happy-dom": "20.0.11",
+    "vite": "8.3.8"
+  }
+}
