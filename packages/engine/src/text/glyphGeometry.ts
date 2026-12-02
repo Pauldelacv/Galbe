@@ -1,6 +1,7 @@
 import type { Font, Glyph } from 'opentype.js';
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, type Shape } from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bevelLids, triangulateLids } from '../geometry/bevelLids.ts';
 import type { TriangleSoup } from '../geometry/soup.ts';
 import { glyphShapes } from './outline.ts';
 
@@ -57,31 +58,54 @@ export function extrudeShapes(shapes: Shape[], params: ExtrudeParams): TriangleS
     bevelOffset: -params.bevel.size,
     bevelSegments: params.bevel.segments,
   });
+  // Faces whose contracted contour folds (features thinner than the bevel) are rebuilt.
+  const repaired =
+    bevel && params.bevel.size > 0
+      ? shapes.map((shape) => bevelLids(shape, params.curveSegments, params.bevel.size))
+      : [];
 
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
   const uv = geometry.getAttribute('uv');
-  const lids: number[] = [];
-  const sides: number[] = [];
-  for (const group of geometry.groups) {
-    const target = group.materialIndex === 0 ? lids : sides;
-    for (let i = group.start; i < group.start + group.count; i++) target.push(i);
-  }
-
-  const total = lids.length + sides.length;
-  const soup: TriangleSoup = {
-    position: new Float32Array(total * 3),
-    normal: new Float32Array(total * 3),
-    uv: new Float32Array(total * 2),
-    part: new Float32Array(total),
-  };
   const zShift = -Math.max(params.depth, 1e-4) / 2;
-  let w = 0;
-  for (const i of lids) {
-    soup.position.set([position.getX(i), position.getY(i), position.getZ(i) + zShift], w * 3);
-    soup.normal.set([normal.getX(i), normal.getY(i), normal.getZ(i)], w * 3);
-    soup.uv.set([uv.getX(i), uv.getY(i)], w * 2);
-    w++;
+  const out = { position: [] as number[], normal: [] as number[], uv: [] as number[] };
+  const sides: number[] = [];
+  // ExtrudeGeometry adds, per shape, a group of faces (material 0) then one of sides (1).
+  let shapeIndex = -1;
+  for (const group of geometry.groups) {
+    if (group.materialIndex !== 0) {
+      for (let i = group.start; i < group.start + group.count; i++) sides.push(i);
+      continue;
+    }
+    shapeIndex++;
+    const polygons = repaired[shapeIndex];
+    if (!polygons) {
+      for (let i = group.start; i < group.start + group.count; i++) {
+        out.position.push(position.getX(i), position.getY(i), position.getZ(i) + zShift);
+        out.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+        out.uv.push(uv.getX(i), uv.getY(i));
+      }
+      continue;
+    }
+    let back = Infinity;
+    let front = -Infinity;
+    for (let i = group.start; i < group.start + group.count; i++) {
+      back = Math.min(back, position.getZ(i));
+      front = Math.max(front, position.getZ(i));
+    }
+    if (!Number.isFinite(back)) continue;
+    for (const triangle of triangulateLids(polygons)) {
+      for (const point of triangle) {
+        out.position.push(point.x, point.y, front + zShift);
+        out.normal.push(0, 0, 1);
+        out.uv.push(point.x, point.y);
+      }
+      for (const point of [...triangle].reverse()) {
+        out.position.push(point.x, point.y, back + zShift);
+        out.normal.push(0, 0, -1);
+        out.uv.push(point.x, point.y);
+      }
+    }
   }
 
   if (sides.length) {
@@ -99,16 +123,20 @@ export function extrudeShapes(shapes: Shape[], params: ExtrudeParams): TriangleS
     const cn = creased.getAttribute('normal');
     const cu = creased.getAttribute('uv');
     for (let k = 0; k < cp.count; k++) {
-      soup.position.set([cp.getX(k), cp.getY(k), cp.getZ(k) + zShift], w * 3);
-      soup.normal.set([cn.getX(k), cn.getY(k), cn.getZ(k)], w * 3);
-      soup.uv.set([cu.getX(k), cu.getY(k)], w * 2);
-      w++;
+      out.position.push(cp.getX(k), cp.getY(k), cp.getZ(k) + zShift);
+      out.normal.push(cn.getX(k), cn.getY(k), cn.getZ(k));
+      out.uv.push(cu.getX(k), cu.getY(k));
     }
     creased.dispose();
     sideGeometry.dispose();
   }
   geometry.dispose();
-  return soup;
+  return {
+    position: new Float32Array(out.position),
+    normal: new Float32Array(out.normal),
+    uv: new Float32Array(out.uv),
+    part: new Float32Array(out.position.length / 3),
+  };
 }
 
 /** Small LRU cache: extruding glyphs is the expensive step, and letters repeat. */
