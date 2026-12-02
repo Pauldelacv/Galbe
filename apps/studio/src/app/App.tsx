@@ -3,6 +3,7 @@ import { ExportDialog } from '../features/export/ExportDialog.tsx';
 import { Inspector } from '../features/inspector/Inspector.tsx';
 import { ProjectsDialog } from '../features/projects/ProjectsDialog.tsx';
 import { ShortcutsDialog } from '../features/shortcuts/ShortcutsDialog.tsx';
+import { TemplatesDialog } from '../features/templates/TemplatesDialog.tsx';
 import { Timeline } from '../features/timeline/Timeline.tsx';
 import { pickFiles } from '../lib/files.ts';
 import { createHotkeys, installHotkeys, isEditable } from '../lib/hotkeys.ts';
@@ -102,6 +103,7 @@ export function App() {
       </main>
       {dialog === 'export' && <ExportDialog />}
       {dialog === 'projects' && <ProjectsDialog />}
+      {dialog === 'templates' && <TemplatesDialog />}
       {dialog === 'shortcuts' && <ShortcutsDialog hotkeys={hotkeys} />}
       {dragging && (
         <div className={styles.drop}>

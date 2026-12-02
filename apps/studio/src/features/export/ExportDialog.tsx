@@ -9,15 +9,19 @@ import { Button, Field, Segmented, Toggle } from '../../ui/controls.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { Slider } from '../../ui/Slider.tsx';
 import { formatTimecode } from '../timeline/Timeline.tsx';
+import { EmbedExport } from './EmbedExport.tsx';
 import styles from './ExportDialog.module.css';
 import { exportImage } from './exportImage.ts';
 import { exportVideo, MAX_VIDEO_SIDE, videoSize } from './exportVideo.ts';
+import { ModelExport } from './ModelExport.tsx';
 
 const SCALES = [1, 2, 3, 4, 8] as const;
 
+export type ExportKind = 'image' | 'video' | '3d' | 'embed';
+
 export function ExportDialog() {
   const animated = useDocumentStore((state) => isAnimated(state.doc));
-  const [kind, setKind] = useState<'image' | 'video'>(animated ? 'video' : 'image');
+  const [kind, setKind] = useState<ExportKind>(animated ? 'video' : 'image');
   const tabs = (
     <Field label="Export">
       <Segmented
@@ -27,11 +31,22 @@ export function ExportDialog() {
         options={[
           { value: 'image', label: 'Image' },
           { value: 'video', label: 'Video', title: 'Render the timeline as a video' },
+          { value: '3d', label: '3D', title: 'GLB or USDZ (AR) model' },
+          { value: 'embed', label: 'Embed', title: 'Interactive scene for a web page' },
         ]}
       />
     </Field>
   );
-  return kind === 'image' ? <ImageExport tabs={tabs} /> : <VideoExport tabs={tabs} />;
+  switch (kind) {
+    case 'image':
+      return <ImageExport tabs={tabs} />;
+    case 'video':
+      return <VideoExport tabs={tabs} />;
+    case '3d':
+      return <ModelExport tabs={tabs} />;
+    case 'embed':
+      return <EmbedExport tabs={tabs} />;
+  }
 }
 
 function ImageExport({ tabs }: { tabs: ReactNode }) {

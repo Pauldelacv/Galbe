@@ -31,3 +31,32 @@
     transform: rotate(360deg);
   }
 }
+
+.code {
+  overflow: hidden;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-bg-control);
+  border: 1px solid var(--g-border);
+}
+
+.codeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--g-space-2) var(--g-space-2) var(--g-space-2) var(--g-space-5);
+  border-bottom: 1px solid var(--g-border);
+  color: var(--g-text-faint);
+  font-size: var(--g-text-xs);
+}
+
+.code pre {
+  margin: 0;
+  padding: var(--g-space-4) var(--g-space-5);
+  overflow-x: auto;
+  font-family: var(--g-font-mono);
+  font-size: var(--g-text-xs);
+  line-height: 1.6;
+  color: var(--g-text-muted);
+  white-space: pre;
+  user-select: text;
+}

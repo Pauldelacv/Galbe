@@ -1,6 +1,7 @@
 export * from './animation/index.ts';
 export * from './assets.ts';
 export * from './effects.ts';
+export * from './embed.ts';
 export * from './factories.ts';
 export * from './galbe-file.ts';
 export * from './ids.ts';

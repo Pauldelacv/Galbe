@@ -89,6 +89,14 @@ scene, the six background gradient presets (`apps/studio/src/features/cover/medi
 the motion presets (`packages/core/src/animation/`) are original data written for Galbe and
 are covered by the project's MIT licence.
 
+## Templates
+
+The twelve templates in `templates/` (`.galbe` files, `index.json` and `previews/*.jpg`) are
+original designs made for this repository and released under the MIT licence like the code.
+They use only the bundled fonts, HDRIs and matcaps listed above; their placeholder copy
+("NEW DROP", "@yourbrand", "Design Week 27"…) refers to no real brand, person or event. The
+previews are rendered from the templates by `templates/scripts/previews.mjs`.
+
 ## Test fixtures
 
 - `apps/studio/e2e/fixtures/clip.webm` — a one-second, 96 × 96 VP9 clip generated with
@@ -109,3 +117,8 @@ their code is vendored into this repository. The main ones:
 | clipper-lib (polygon boolean operations for glyph outlines)                        | Boost Software License 1.0 |
 
 See each package's `LICENSE` in `node_modules` or on npm for the full texts.
+
+The embed player bundle (`packages/player/dist/galbe-player.js`, also shipped with the
+studio and inside exported embeds) inlines three.js, postprocessing, opentype.js, Zod,
+fflate and clipper-lib; their copyright and licence notices are written at the top of the
+file by its build.

@@ -1,4 +1,4 @@
-import { FilePlus2, FolderOpen, Trash2 } from 'lucide-react';
+import { FilePlus2, FolderOpen, LayoutTemplate, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { pickFiles } from '../../lib/files.ts';
 import { importGalbeFile } from '../../persistence/galbeFiles.ts';
@@ -81,6 +81,12 @@ export function ProjectsDialog() {
             Open .galbe file
           </Button>
           <span style={{ flex: 1 }} />
+          <Button
+            icon={<LayoutTemplate />}
+            onClick={() => useUiStore.getState().openDialog('templates')}
+          >
+            From a template
+          </Button>
           <Button
             variant="primary"
             icon={<FilePlus2 />}

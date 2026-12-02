@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { useDocumentStore } from './documentStore.ts';
 
 export type GizmoMode = 'translate' | 'rotate' | 'scale';
-export type DialogId = 'export' | 'projects' | 'shortcuts' | null;
+export type DialogId = 'export' | 'projects' | 'templates' | 'shortcuts' | null;
 export type GridGuide = 'off' | 'thirds' | 'columns' | 'golden';
 
 export interface Guides {

@@ -1,0 +1,22 @@
+{
+  "name": "@galbe/templates",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Galbe's bundled templates: original scenes written as code, shipped as .galbe files.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "generate": "node --experimental-transform-types --no-warnings src/generate.ts",
+    "previews": "node scripts/previews.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@galbe/assets": "workspace:*",
+    "@galbe/core": "workspace:*"
+  },
+  "devDependencies": {
+    "fflate": "0.8.3",
+    "@playwright/test": "1.65.1"
+  }
+}
