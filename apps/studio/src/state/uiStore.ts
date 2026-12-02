@@ -35,6 +35,11 @@ export interface UiState {
   expandedEffect: string | null;
   /** Path selected inside a shape (its material is edited). */
   activePath: string | null;
+  /**
+   * Interact mode (v0.5): the pointer plays with pointer / drag effects in the viewport, as
+   * visitors of an embed will (orbit and gizmos are off meanwhile).
+   */
+  interact: boolean;
 
   select: (ids: string[], mode?: 'replace' | 'toggle') => void;
   setGizmo: (mode: GizmoMode) => void;
@@ -48,6 +53,7 @@ export interface UiState {
   setActivePath: (id: string | null) => void;
   setActiveOverlay: (id: string | null) => void;
   setGuides: (guides: Partial<Guides>) => void;
+  setInteract: (on: boolean) => void;
 }
 
 const GUIDES_KEY = 'galbe:guides';
@@ -74,6 +80,7 @@ export const useUiStore = create<UiState>()((set) => ({
   activePath: null,
   activeOverlay: null,
   guides: readGuides(),
+  interact: false,
 
   select: (ids, mode = 'replace') =>
     set((state) => {
@@ -101,6 +108,7 @@ export const useUiStore = create<UiState>()((set) => ({
     }),
   setActivePath: (activePath) => set({ activePath }),
   setActiveOverlay: (activeOverlay) => set({ activeOverlay }),
+  setInteract: (interact) => set({ interact }),
   setGuides: (guides) =>
     set((state) => {
       const next = { ...state.guides, ...guides };

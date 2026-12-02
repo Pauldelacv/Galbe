@@ -53,8 +53,12 @@ function ImageExport({ tabs }: { tabs: ReactNode }) {
   const close = () => useUiStore.getState().openDialog(null);
   const frame = useDocumentStore((state) => state.doc.frame);
   const backgroundType = useDocumentStore((state) => state.doc.background.type);
+  // A project made of an image alone exports at the image's own size by default.
+  const mediaOnly = useDocumentStore(
+    (state) => state.doc.background.type === 'image' && !state.doc.nodes.length,
+  );
   const [format, setFormat] = useState<ImageFormat>('png');
-  const [scale, setScale] = useState<number>(2);
+  const [scale, setScale] = useState<number>(mediaOnly ? 1 : 2);
   const [transparent, setTransparent] = useState(backgroundType === 'transparent');
   const [quality, setQuality] = useState(0.92);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);

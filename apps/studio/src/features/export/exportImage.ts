@@ -18,7 +18,7 @@ export interface ExportImageOptions {
 
 export const EXTENSIONS: Record<ImageFormat, string> = { png: 'png', jpeg: 'jpg', webp: 'webp' };
 
-async function encode(canvas: unknown, mime: string, quality?: number): Promise<Blob> {
+export async function encode(canvas: unknown, mime: string, quality?: number): Promise<Blob> {
   const c = canvas as OffscreenCanvas | HTMLCanvasElement;
   if ('convertToBlob' in c)
     return c.convertToBlob({ type: mime, ...(quality !== undefined ? { quality } : {}) });

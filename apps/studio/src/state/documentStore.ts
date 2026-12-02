@@ -58,6 +58,15 @@ export interface DocumentState {
   lastCoalesce: { key: string; at: number } | null;
   /** Increments on every document change; used by autosave. */
   revision: number;
+  /**
+   * Hover preview (v0.5): what the viewport shows instead of `doc` while the pointer rests
+   * on an effect, material, HDRI, LUT or motion preset. Never saved, never in history;
+   * cleared by any real edit.
+   */
+  preview: GalbeDocument | null;
+  previewKey: string | null;
+  /** The preview plays (motion presets, moving effects) instead of holding the playhead. */
+  previewAnimate: boolean;
 
   /** Replaces the document and clears history (opening a project). */
   load: (doc: GalbeDocument) => void;
@@ -86,10 +95,15 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
   transaction: null,
   lastCoalesce: null,
   revision: 0,
+  preview: null,
+  previewKey: null,
+  previewAnimate: false,
 
   load: (doc) =>
     set((state) => ({
       doc,
+      preview: null,
+      previewKey: null,
       past: [],
       future: [],
       transaction: null,
@@ -98,13 +112,17 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
     })),
 
   update: (recipe, options = {}) => {
+    if (capture) {
+      capture.doc = produce(capture.doc, recipe);
+      return;
+    }
     const state = get();
     let next = produce(state.doc, recipe);
     if (next === state.doc) return;
     if (options.animate !== false) next = keyEdits(state.doc, next);
     const label = options.label ?? 'Edit';
     if (state.transaction || options.history === false) {
-      set({ doc: next, revision: state.revision + 1 });
+      set({ doc: next, revision: state.revision + 1, preview: null, previewKey: null });
       return;
     }
     const now = Date.now();
@@ -119,6 +137,8 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
       future: [],
       lastCoalesce: options.coalesce !== undefined ? { key: options.coalesce, at: now } : null,
       revision: state.revision + 1,
+      preview: null,
+      previewKey: null,
     });
   },
 
@@ -155,6 +175,8 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
       future: [{ doc: state.doc, label: entry.label }, ...state.future],
       lastCoalesce: null,
       revision: state.revision + 1,
+      preview: null,
+      previewKey: null,
     });
   },
 
@@ -176,9 +198,49 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
       future: state.future.slice(1),
       lastCoalesce: null,
       revision: state.revision + 1,
+      preview: null,
+      previewKey: null,
     });
   },
 }));
+
+/** Open hover preview: updates land here instead of the document. */
+let capture: { doc: GalbeDocument } | null = null;
+
+/** Whether the current update runs for a hover preview (skip UI side effects then). */
+export const isPreviewing = (): boolean => capture !== null;
+
+/**
+ * Shows what `run` (any action) would do, without doing it: its updates are applied to a
+ * copy that the viewport shows until `clearPreview` or the next real edit. Running the same
+ * action for real (on click) is then one ordinary history step. `key` identifies the
+ * hovered item, so leaving it only clears its own preview.
+ */
+export function preview(key: string, run: () => void, options: { animate?: boolean } = {}): void {
+  const state = useDocumentStore.getState();
+  if (state.transaction) return;
+  if (state.previewKey === key && state.preview) return;
+  capture = { doc: state.doc };
+  try {
+    run();
+  } finally {
+    const result = capture.doc;
+    capture = null;
+    useDocumentStore.setState({
+      preview: result === state.doc ? null : result,
+      previewKey: key,
+      previewAnimate: !!options.animate,
+    });
+  }
+}
+
+/** Ends the hover preview (of `key` only, when given). */
+export function clearPreview(key?: string): void {
+  const state = useDocumentStore.getState();
+  if (!state.previewKey && !state.preview) return;
+  if (key !== undefined && state.previewKey !== key) return;
+  useDocumentStore.setState({ preview: null, previewKey: null, previewAnimate: false });
+}
 
 /** Shorthand for non-React code. */
 export const documentApi = {
@@ -186,3 +248,7 @@ export const documentApi = {
   update: (recipe: (draft: Draft<GalbeDocument>) => void, options?: UpdateOptions) =>
     useDocumentStore.getState().update(recipe, options),
 };
+
+/** Debug / end-to-end testing handle (no API guarantees). */
+const debug = globalThis as { __galbe?: Record<string, unknown> };
+debug.__galbe = Object.assign(debug.__galbe ?? {}, { documents: useDocumentStore });

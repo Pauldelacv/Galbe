@@ -84,21 +84,26 @@ short "what works / what's missing / known bugs" note at the bottom of its secti
 - ✅ Fixed in passing: bevelled faces broke on features thinner than the bevel (hairline
   serifs)
 
-## v0.5 — Effects & interaction ⬜
+## v0.5 — Effects & interaction ✅
 
-- ⬜ 20 new effects in the registry: liquid, ripple, waves, melt, stretch, lens distortion,
+- ✅ 20 new effects in the registry: liquid, ripple, waves, melt, stretch, lens distortion,
   kaleidoscope, mirror, pixel sort, risograph, watercolour, oil paint, edge / toon, CRT,
   mosaic (squares, hexagons, dots), trail (frame feedback), gradient map, tilt-shift blur,
-  grid repeat, glass lens
-- ⬜ Effect motion, shared by every effect: an effect centre you can move on the frame and a
-  motion mode — **auto** (driven by time, deterministic), **pointer** (the centre follows
-  the cursor) or **drag** — with a spring (mass, smooth / bounce). Pointer and drag work in
-  the viewport and the player; video export uses auto or the keyframed centre
-- ⬜ Image & video effects: start a project from an image or a video alone (no 3D needed),
+  grid repeat, glass lens — 32 effects in all, grouped by category in a searchable picker
+- ✅ Effect motion, shared by every centred effect: an effect centre you can move on the
+  frame and a motion mode — **auto** (driven by time, deterministic), **pointer** (the
+  centre follows the cursor) or **drag** — with a spring (mass, smooth / bounce). Pointer
+  and drag work in the viewport (Interact, `I`) and the player; video export uses auto or
+  the keyframed centre
+- ✅ Image & video effects: start a project from an image or a video alone (no 3D needed),
   apply the effect stack, export at the source's size and duration
-- ⬜ Hover preview: hovering an effect, material, HDRI, LUT or motion preset previews it live
-  on the canvas; clicking applies it as one history step
-- ⬜ Copy the frame to the clipboard as a PNG (paste into Figma, Slides, Notion…)
+- ✅ Hover preview: hovering an effect, material, matcap, HDRI, LUT look or motion preset
+  previews it live on the canvas (motion presets play); clicking applies it as one history
+  step
+- ✅ Copy the frame to the clipboard as a PNG (⌘⇧C; paste into Figma, Slides, Notion…)
+- ✅ Fixed in passing: colour uniforms of custom effects were linearised twice; removing the
+  last effects could leave the renderer without auto-clear; an embed's hidden error layer
+  covered the canvas and swallowed orbit drags
 
 ## v0.6 — Libraries & materials ⬜
 
@@ -194,6 +199,66 @@ Not planned: accounts, AI credits, telemetry. Galbe stays local-first.
 ---
 
 ## Milestone notes
+
+### v0.5 — 2026-12-02
+
+**Works**
+
+- **Effects as data, round two**: every definition now has a `category` (picker groups) and
+  optional `centered` / `animated` / `temporal` flags. The 20 new effects are `GalbeEffect`s
+  written for Galbe (`moreEffects.ts`, `trail.ts`): they read the frame through
+  `frameSample` / `mirrorPx` (never outside it), size themselves in document pixels or
+  frame heights, and declare their reach (`support`) so 8K tiled exports are padded. Colour
+  params (risograph inks, gradient map stops, toon ink) are sRGB.
+- **Time and motion**: animated effects run on `uFlow = time × loopRate(speed)`, rounded to
+  whole cycles per loop, so every loop closes seamlessly and the same `(doc, t)` gives the
+  same pixels in the viewport, the player and exports. `effectPlacement` (core) resolves a
+  centre at a time: still, auto (orbit, sway, bob, figure 8, drift — closed paths), or the
+  rest centre for pointer / drag, which only live views move (`EffectInteraction`, engine:
+  critically-damped-to-bouncy springs with mass, sub-stepped at 240 Hz). The centre is a
+  keyframable value like any other (`effects.<id>.center.0`).
+- **Trail** keeps a feedback buffer; for exports and scrubbing it is rebuilt by rendering
+  a short pre-roll before the requested time, so frame 0 of a looping video already has
+  its trail and the loop joins.
+- **Interaction**: the Effects tab shows the expanded effect's centre on the canvas (drag
+  it; one history step; ghost dot for auto paths). Interact mode (`I`, or the toolbar
+  button, Esc to leave) drives pointer / drag effects without touching the document. The
+  player does the same from the embed's pointer, with drag effects taking presses before
+  orbit.
+- **Hover preview** is a capture mode of the document store: `preview(key, run)` applies a
+  change to a draft without history or autosave, `clearPreview` drops it, and a click
+  commits the same change once. Previewed motion presets play from the playhead. Shared by
+  the effect picker, LUT looks, motion presets, material presets / library / matcaps and
+  HDRIs; keyboard focus previews too, touch does not.
+- **Media projects** (`createMediaDocument`): Projects → From image or video makes a
+  document whose frame is the source's size (scaled under 16384 px) and whose timeline is
+  the clip's length; the image export at scale 1 is pixel-identical to the source when no
+  effect is on.
+- **Copy frame**: renders the frame at its size (capped at 4096 px) into a PNG
+  `ClipboardItem`; button in the top bar and ⌘⇧C.
+- 234 unit tests and 23 Playwright tests (8 new: every effect renders and the new ones
+  change the image, hover preview with one history step, motion preset preview, centre
+  drag + pointer + Interact, clipboard PNG, image project export at source size, video
+  project duration, embed pointer / drag effects). The player bundle is 396 kB gzipped.
+
+**Missing / deferred**
+
+- Pointer and drag motion are live only: videos and stills use the rest centre (or auto /
+  keyframes). Recording a pointer path into keyframes is not there yet.
+- Media projects take one image or clip; no trimming, no audio.
+- No hover preview for fonts, templates or Cover backgrounds yet.
+
+**Known issues**
+
+- Rarely (about one load in five, also in v0.4), the first frames after the studio opens
+  shade bevels with slightly different reflections until the shaders recompile; any edit
+  fixes it. Exports are not affected once the viewport has settled.
+- Trail accumulates while the timeline plays; when paused (Interact, or a paused player)
+  it reuses its history, and it lags a frame behind fast drags.
+- Frame-wide effects (stretch, lens distortion, kaleidoscope, mirror, grid repeat, curved
+  CRT) read the whole frame; past the tile padding cap, very large tiled exports can show
+  faint seams.
+- Bloom does not glow from gradient or media backgrounds, only from the 3D scene.
 
 ### v0.4 — 2026-12-02
 

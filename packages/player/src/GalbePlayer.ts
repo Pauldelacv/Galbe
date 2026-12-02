@@ -1,5 +1,11 @@
 import { type GalbeDocument, isAnimated, unpackGalbe } from '@galbe/core';
-import { applyRenderSettings, PostStack, SceneController } from '@galbe/engine';
+import {
+  applyRenderSettings,
+  EffectInteraction,
+  PostStack,
+  prerollSceneTime,
+  SceneController,
+} from '@galbe/engine';
 import { drawOverlays, type OverlayContext } from '@galbe/exporters';
 import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import {
@@ -87,6 +93,9 @@ export class GalbePlayer {
   private targetPitch = 0;
   private pointer: { x: number; y: number } | null = null;
   private drag: { id: number; x: number; y: number; yaw: number; pitch: number } | null = null;
+  /** Pointer / drag effects (v0.5): their centres follow the pointer through springs. */
+  private readonly effects = new EffectInteraction();
+  private effectsMoving = false;
   private readonly cleanup: (() => void)[] = [];
   private readonly reducedMotion: boolean;
 
@@ -172,6 +181,8 @@ export class GalbePlayer {
     this.time = 0;
     this.syncedTime = Number.NaN;
     this.yaw = this.pitch = this.targetYaw = this.targetPitch = 0;
+    this.effects.reset();
+    this.applyPointerStyle();
     this.container.style.setProperty('--galbe-aspect', `${doc.frame.width} / ${doc.frame.height}`);
 
     controller.syncAt(doc, 0);
@@ -241,8 +252,7 @@ export class GalbePlayer {
     Object.assign(this.options, options);
     if (options.interaction) {
       this.targetYaw = this.targetPitch = 0;
-      this.canvas.style.cursor = options.interaction === 'orbit' ? 'grab' : '';
-      this.canvas.style.touchAction = options.interaction === 'orbit' ? 'pan-y' : '';
+      this.applyPointerStyle();
     }
     if (transparentChanged && this.source) {
       this.doc = this.withOptions(this.source);
@@ -311,10 +321,45 @@ export class GalbePlayer {
       this.dirty = true;
     }
 
+    // Centres of pointer / drag effects spring towards the pointer (or back to rest).
+    const shown = this.shown;
+    if (shown && this.effectsInteractive) {
+      this.effects.pointer = this.effectPointer();
+      this.effectsMoving = this.effects.update(dt, shown.effects, {
+        aspect: shown.frame.width / shown.frame.height,
+        time: this.time,
+        animation: shown.animation,
+      });
+      if (this.effectsMoving) this.dirty = true;
+    } else this.effectsMoving = false;
+
     if (this.dirty) this.render();
     // Keep ticking while something moves (or may move: scroll, pointer).
-    if (this.isPlaying || settling || interaction === 'scroll' || this.dirty) this.start();
+    if (this.isPlaying || settling || this.effectsMoving || interaction === 'scroll' || this.dirty)
+      this.start();
   };
+
+  /** Whether the scene has effects that follow the pointer (any interaction but `none`). */
+  private get effectsInteractive(): boolean {
+    return (
+      this.options.interaction !== 'none' &&
+      !!this.shown &&
+      EffectInteraction.interactive(this.shown.effects)
+    );
+  }
+
+  /** The pointer in frame coordinates while it is over the element, else null. */
+  private effectPointer(): [number, number] | null {
+    const pointer = this.pointer;
+    const doc = this.doc;
+    if (!pointer || !doc) return null;
+    const rect = this.container.getBoundingClientRect();
+    const x = pointer.x - rect.left;
+    const y = pointer.y - rect.top;
+    if (!this.effects.pressed && (x < 0 || y < 0 || x > rect.width || y > rect.height)) return null;
+    const frame = frameRect(rect, doc.frame.width / doc.frame.height);
+    return [(x - frame.x) / Math.max(frame.width, 1), (y - frame.y) / Math.max(frame.height, 1)];
+  }
 
   private resize(): boolean {
     const rect = this.container.getBoundingClientRect();
@@ -336,7 +381,8 @@ export class GalbePlayer {
   render(): void {
     const doc = this.doc;
     const controller = this.controller;
-    if (!doc || !controller || this.disposed) return;
+    const post = this.post;
+    if (!doc || !controller || !post || this.disposed) return;
     this.dirty = false;
     this.resize();
     if (this.time !== this.syncedTime || !this.shown) {
@@ -344,15 +390,37 @@ export class GalbePlayer {
       this.syncedTime = this.time;
       this.overlayDirty = true;
     }
+    this.frameView(this.shown, this.time);
+    // Temporal effects (trail) need the frames before this one: render those first, once.
+    // Later frames continue the history while the timeline plays.
+    const preroll = post.active ? post.prerollTimes(this.time) : [];
+    if (preroll.length) {
+      for (const virtual of preroll) {
+        const past = controller.syncAt(doc, prerollSceneTime(virtual, doc.animation)).doc;
+        this.frameView(past, virtual);
+        controller.prepareFrame(this.renderer);
+        post.render(this.scene, this.camera);
+      }
+      this.shown = controller.syncAt(doc, this.time).doc;
+      this.frameView(this.shown, this.time);
+    }
     const shown = this.shown;
-    const { width, height } = this.size;
-    const frameAspect = doc.frame.width / doc.frame.height;
-    const viewAspect = width / height;
+    controller.prepareFrame(this.renderer);
+    if (post.active) post.render(this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
 
+    if (this.overlayDirty) this.drawOverlays(shown);
+    this.onFrame?.(this.time);
+  }
+
+  /** Points the camera and the effect stack at an evaluated frame. */
+  private frameView(shown: GalbeDocument, effectTime: number): void {
+    const { width, height, ratio } = this.size;
+    const frameAspect = shown.frame.width / shown.frame.height;
     const spec = shown.camera;
     const position = orbitPosition(spec.position, spec.target, this.yaw, this.pitch);
-    this.camera.fov = fitFov(spec.fov, frameAspect, viewAspect);
-    this.camera.aspect = viewAspect;
+    this.camera.fov = fitFov(spec.fov, frameAspect, width / height);
+    this.camera.aspect = width / height;
     this.camera.near = spec.near;
     this.camera.far = spec.far;
     this.camera.position.set(...position);
@@ -362,21 +430,28 @@ export class GalbePlayer {
     applyRenderSettings(this.renderer, shown.render);
     const [px, py, pz] = position;
     const [tx, ty, tz] = spec.target;
-    const post = this.post!;
-    post.sync(shown.effects, {
-      frameHeight: shown.frame.height * (height / frameRect(this.size, frameAspect).height),
+    const rect = frameRect(this.size, frameAspect);
+    const { duration, fps, loop } = shown.animation;
+    const controller = this.controller!;
+    this.post!.sync(shown.effects, {
+      frameHeight: shown.frame.height,
+      frame: shown.frame,
       render: shown.render,
+      time: effectTime,
+      // Effects place themselves on the document frame, wherever it sits in the element.
+      region: {
+        x: rect.x * ratio,
+        y: rect.y * ratio,
+        width: rect.width * ratio,
+        height: rect.height * ratio,
+      },
+      ...(this.effectsInteractive ? { placements: this.effects.placements } : {}),
       context: {
         focusDistance: Math.hypot(px - tx, py - ty, pz - tz),
         lut: (uri) => controller.luts.get(uri),
+        animation: { duration, fps, loop },
       },
     });
-    controller.prepareFrame(this.renderer);
-    if (post.active) post.render(this.scene, this.camera);
-    else this.renderer.render(this.scene, this.camera);
-
-    if (this.overlayDirty) this.drawOverlays(shown);
-    this.onFrame?.(this.time);
   }
 
   private drawOverlays(shown: GalbeDocument): void {
@@ -421,11 +496,31 @@ export class GalbePlayer {
     this.canvas.addEventListener('webglcontextrestored', onRestored);
   }
 
+  /** Cursor and touch behaviour for the interaction (dragged effects take every touch). */
+  private applyPointerStyle(): void {
+    const { interaction } = this.options;
+    const dragged =
+      interaction !== 'none' && !!this.doc && EffectInteraction.draggable(this.doc.effects);
+    this.canvas.style.cursor = dragged ? 'crosshair' : interaction === 'orbit' ? 'grab' : '';
+    this.canvas.style.touchAction = dragged ? 'none' : interaction === 'orbit' ? 'pan-y' : '';
+  }
+
   private bindInteraction(): void {
     const canvas = this.canvas;
-    canvas.style.cursor = this.options.interaction === 'orbit' ? 'grab' : '';
-    canvas.style.touchAction = this.options.interaction === 'orbit' ? 'pan-y' : '';
+    this.applyPointerStyle();
     const onDown = (event: PointerEvent) => {
+      this.pointer = { x: event.clientX, y: event.clientY };
+      // Dragged effects take the press (no orbit meanwhile).
+      if (
+        this.effectsInteractive &&
+        this.shown &&
+        EffectInteraction.draggable(this.shown.effects)
+      ) {
+        this.effects.pressed = true;
+        canvas.setPointerCapture?.(event.pointerId);
+        this.start();
+        return;
+      }
       if (this.options.interaction !== 'orbit' || this.drag) return;
       this.drag = {
         id: event.pointerId,
@@ -439,7 +534,7 @@ export class GalbePlayer {
     };
     const onMove = (event: PointerEvent) => {
       this.pointer = { x: event.clientX, y: event.clientY };
-      if (this.options.interaction === 'mouse') this.start();
+      if (this.options.interaction === 'mouse' || this.effectsInteractive) this.start();
       const drag = this.drag;
       if (!drag || drag.id !== event.pointerId) return;
       const scale = Math.PI / Math.max(this.size.height, 200);
@@ -451,13 +546,19 @@ export class GalbePlayer {
       this.start();
     };
     const onUp = (event: PointerEvent) => {
+      if (this.effects.pressed) {
+        this.effects.pressed = false;
+        // Touch has no hover: the effect returns to rest once the finger lifts.
+        if (event.pointerType === 'touch') this.pointer = null;
+        this.start();
+      }
       if (!this.drag || this.drag.id !== event.pointerId) return;
       this.drag = null;
-      canvas.style.cursor = this.options.interaction === 'orbit' ? 'grab' : '';
+      this.applyPointerStyle();
     };
     const onLeave = () => {
       this.pointer = null;
-      if (this.options.interaction === 'mouse') this.start();
+      if (this.options.interaction === 'mouse' || this.effectsInteractive) this.start();
     };
     const onDoubleClick = () => {
       if (this.options.interaction !== 'orbit') return;

@@ -95,4 +95,5 @@ export function requestRender(): void {
 }
 
 /** Debug / end-to-end testing handle (no API guarantees). */
-(globalThis as Record<string, unknown>).__galbe = { viewport, controller };
+const debug = globalThis as { __galbe?: Record<string, unknown> };
+debug.__galbe = Object.assign(debug.__galbe ?? {}, { viewport, controller });

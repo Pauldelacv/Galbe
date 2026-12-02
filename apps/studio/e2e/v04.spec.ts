@@ -55,7 +55,8 @@ test('exports the scene as GLB (animated) and USDZ (AR)', async ({ page }) => {
   const errors = collectErrors(page);
   // Spin the text so the GLB carries an animation.
   await page.getByTestId('layers').locator('li').first().click();
-  await page.getByTestId('add-motion').selectOption('spin');
+  await page.getByTestId('add-motion').click();
+  await page.getByTestId('add-motion-spin').click();
 
   await openExport(page, '3D');
   await page.getByRole('checkbox', { name: 'Include framing' }).check({ force: true });

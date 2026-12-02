@@ -143,6 +143,8 @@ GalbeDocument {
   nodes: SceneNode[]                            // flat list, ordered, with parentId
   assets: Record<AssetId, AssetEntry>           // metadata; binaries live in IDB / zip
   effects: EffectSpec[]                         // post-processing stack, ordered (v0.2)
+                                                // v0.5: centred effects add `center`
+                                                // ([x, y] on the frame) and `motion`
 
   // v0.3 (additive, defaults fill older files → no migration)
   animation: { duration; fps; loop; tracks: Track[]; motions: Motion[] }
@@ -368,6 +370,11 @@ rules). Documents store `{ id, type, enabled, params }`; `resolveEffectParams` c
 defaults them, unknown types (plugins, newer files) are kept untouched. The studio
 generates the effect inspector from the definitions.
 
+Definitions also carry a **category** (light, colour, distort, stylise, print & screen,
+lens & film — the studio's picker groups them so) and three flags: `centered` (the effect
+sits around `EffectSpec.center`), `animated` (it moves at its `speed` param) and `temporal`
+(it blends previous frames: trail).
+
 The engine's **`PostStack`** (built on `postprocessing`) maps types to implementations
 (`registerEffect`) and renders:
 
@@ -389,7 +396,35 @@ offset and the full output size — and express sizes in document pixels multipl
 exports at any scale, and tiled exports have no seams; tiles are padded by the stack's
 reach (`PostStack.support`). Grain and glitch are seeded, never time-based. LUTs come from
 `.cube` files (`parseCubeLut`) or procedural looks, loaded with the document so exports
-never miss them.
+never miss them. Colour params are passed to shaders as sRGB values (they are mixed with
+sRGB output), so a picked colour comes out exactly.
+
+**Time, centre and motion (v0.5).** `PostStack.sync(effects, { time, frame, region,
+placements, context: { animation } })` gives every effect a runtime: the **frame** (origin
+and size in render pixels — `region` when the frame does not fill the output, as in an
+embed), the **centre** of centred effects, its **velocity**, and a **flow** value,
+`time × loopRate(speed) mod 64`. `loopRate` rounds a speed to whole cycles per loop, so
+anything periodic in the flow (and every auto path) ends where it starts on a looping
+timeline. Distortions sample the frame through `frameSample` / `mirrorPx` in full-frame
+pixels, so they stay seamless across export tiles.
+
+The centre comes from `effectPlacement(spec, t)` (core): the document's `center` — keyed
+like any value (`effects.<id>.center.0`) — plus, in `auto` mode, a closed path (orbit,
+sway, bob, figure eight, drift) of a given radius (frame heights) and speed. `pointer` and
+`drag` modes are **live only**: a host (the studio's Interact mode, the player) steps an
+`EffectInteraction`, whose damped springs (stiffness 170, fixed 1/240 s sub-steps so the
+motion does not depend on the frame rate; `mass`; `bounce` 0 = critically damped) chase the
+pointer in frame-height units, and passes the result as `placements`. Exports never see
+them, so a video uses the keyframed centre or the auto path.
+
+**Trail** is the one temporal effect: a ping-pong pair of half-float targets keyed by view
+(export tile) and time. A frame continues the history only when it directly follows the
+previous one (≤ 2 frame steps, wrapping around a looping timeline); otherwise the host
+renders a **pre-roll** first: `prerollTimes(t, view)` lists the times to render before `t`
+(`length` frames), each shown at `prerollSceneTime` (wrapped into a looping timeline,
+clamped at 0 for a one-shot one). The studio's frame renderer does it for every export
+tile, the viewport and the player when the history does not lead up to the shown frame, so
+the first frame of an export already has its trail and loops stay seamless.
 
 ### 4.5 Animation
 
@@ -468,7 +503,15 @@ server in-process.
   that time into the document (no undo step, never keyed), so the inspector shows and edits
   what the viewport shows.
 - **`useUiStore`**: selection, active shape path, inspector and left-panel tabs, expanded
-  effect, panel visibility, dialogs, `interacting` flag (drives adaptive quality).
+  effect, panel visibility, dialogs, `interacting` flag (drives adaptive quality), and
+  `interact` (v0.5: the viewport's Interact mode).
+- **Hover preview (v0.5)**: `preview(key, run)` runs any action in _capture mode_ — its
+  `update`s apply to a copy (`preview`), never to `doc` or the history — and the viewport
+  shows that copy (`preview ?? doc`) until `clearPreview(key)` or the next real edit. The
+  click then runs the same action for real, as one ordinary undo step. `hoverPreview()`
+  wires pointer-enter / leave (and keyboard focus) to it; the effect, motion, material,
+  matcap, HDRI and LUT pickers use it. Previews of moving things (`animate`: motion presets,
+  animated effects) play from the playhead in a loop without moving it.
 - **History panel**: lists `past` / `future` labels; clicking an entry calls
   `step(delta)`, i.e. repeated undo/redo.
 - **Grouping** (`groupNodes`, `ungroupNodes`, `reparentNode` in core) preserves world
@@ -492,6 +535,11 @@ server in-process.
   selected node; clicks raycast into the engine group to select (`userData.nodeId`).
 - **Adaptive quality**: while orbiting, dragging a gizmo or a slider, DPR drops to 1;
   full DPR (max 2) is restored when the interaction ends.
+- **Effect layer (v0.5)**: with the Effects tab open, the expanded centred effect shows a
+  crosshair on the frame (drag = one undo step, keyed when auto-key is on; a dot shows
+  where an auto path has taken it). **Interact** (**I**) lays a surface over the canvas —
+  orbit and gizmos pause — that feeds the pointer to an `EffectInteraction` and re-shows
+  the frame with its placements while springs move.
 
 ### 5.3 Persistence
 
@@ -535,7 +583,19 @@ server in-process.
   pixels. PNG sequences are streamed into a zip (stored, PNGs are already compressed). The
   studio's `renderFrame(doc, t)` syncs the scene at `t`, waits for every load (fonts,
   textures, worker geometry, video seeks), renders through the effect stack, then draws
-  the overlays — the image export uses the same function at the playhead.
+  the overlays — the image export uses the same function at the playhead. Tiles are
+  padded by the effects' reach (frame-wide effects such as kaleidoscope, mirror or pixel
+  sort reach far; the padding is capped at a quarter of the GPU's tile size) and each tile
+  renders its own trail pre-roll.
+- **Clipboard** (v0.5): **Copy frame** renders the playhead with `renderFrame` at the
+  frame's size (capped at 4096 px) and writes a PNG `ClipboardItem` (the item takes a
+  promise, so the write starts within the user's gesture).
+- **Media projects** (v0.5): `createMediaDocument` (core) makes a document of one image or
+  video — custom frame at the source's size, the source as a `cover` background, the
+  timeline at the clip's length, no HDRI — so every export comes out at the source's size
+  and duration; the image export defaults to 1× for such projects. Media backgrounds are
+  composited after tone mapping, so with no effect (or neutral ones) an export is the
+  source pixel for pixel.
 - **3D** (v0.4): `bakeScene(content, { format })` copies the engine's content for export:
   hidden layers dropped, Galbe-only vertex attributes (glyph index) removed, matrix-driven
   per-path motion written back as position / rotation / scale, materials converted
@@ -567,6 +627,11 @@ element (shadow DOM) around `GalbePlayer`, a framework-free class that:
   `orbit` drags yaw / pitch (touch: horizontal drags, the page still scrolls vertically),
   `mouse` eases towards the pointer, `scroll` maps the element's progress through the
   viewport to the timeline (or to a turn for still scenes);
+- plays pointer and drag effects (v0.5, with any interaction but `none`): the pointer over
+  the element, in frame coordinates, drives an `EffectInteraction`; presses go to dragged
+  effects rather than to orbiting (touch then stays on the element), and the loop keeps
+  ticking while springs move. Effects get the timeline's time, the frame's region in the
+  element, and a trail pre-roll when their history does not lead up to the frame;
 - plays the timeline when `autoplay` is set, unless the visitor prefers reduced motion,
   with a play / pause button, and shows the `.galbe` thumbnail as a poster while loading.
 
