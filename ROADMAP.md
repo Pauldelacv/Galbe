@@ -69,13 +69,20 @@ short "what works / what's missing / known bugs" note at the bottom of its secti
 - ✅ Text and shape geometry built in a Web Worker (from v0.2), for long texts and
   per-letter animation
 
-## v0.4 — 3D export, embeds & templates ⬜
+## v0.4 — 3D export, embeds & templates ✅
 
-- ⬜ GLB (GLTFExporter) and USDZ (USDZExporter) export
-- ⬜ `@galbe/player`: `<galbe-scene src="…">` web component (orbit, mouse follow, scroll)
-- ⬜ Embed export: HTML snippet
-- ⬜ 12 original templates shipped as `.galbe` files (chrome logo, glass type, 9:16 key visual,
-  3D sticker…)
+- ✅ GLB (GLTFExporter) and USDZ (USDZExporter) export: visible layers baked with their PBR
+  materials, real-world size and floor placement for AR, layer animation from the timeline,
+  optional camera
+- ✅ `@galbe/player`: `<galbe-scene src="…">` web component (orbit, mouse follow, scroll),
+  autoplay with a pause button, transparency, poster, reduced-motion aware, one ES module
+- ✅ Embed export: HTML snippet, a single self-contained HTML file, or player + scene files
+  (builtin fonts, HDRI and matcaps travel inside the scene)
+- ✅ 12 original templates shipped as `.galbe` files (chrome mark, glass type, story key
+  visual, 3D sticker, neon sign, golden hour, holo badge, soft shapes, liquid chrome, type
+  poster, title reveal, glass orb), with a gallery in the studio
+- ✅ Fixed in passing: bevelled faces broke on features thinner than the bevel (hairline
+  serifs)
 
 ## Later ⬜
 
@@ -85,6 +92,52 @@ short "what works / what's missing / known bugs" note at the bottom of its secti
 ---
 
 ## Milestone notes
+
+### v0.4 — 2026-12-02
+
+**Works**
+
+- **3D export** (`@galbe/exporters/scene3d`): `bakeScene` copies the engine's content (hidden
+  layers dropped, Galbe-only vertex attributes removed, matrix-driven per-path motion written
+  back as TRS), converts materials (holographic → iridescence, matcap → plain PBR, glass →
+  translucent for USD, video textures → their current frame), then `placeForExport` scales to
+  a real size and stands the model on the floor. `sampleNodeAnimation` samples the timeline's
+  effect on layer transforms (keyframes, spin, float, swing, groups) into a clip that GLB and
+  USDZ both carry. Verified in Node (GLB JSON chunk, USDZ archive) and in the studio.
+- **Player** (`@galbe/player`): `GalbePlayer` renders with the same `SceneController`,
+  `PostStack` and overlay drawing as the studio, on demand only, paused off-screen, at
+  most 2× DPR. Interactions are pure functions (`fitFov`, `frameRect`, `orbitPosition`,
+  `scrollProgress`) tested without WebGL. When the element's aspect differs from the frame,
+  the camera widens so the whole frame stays visible, and overlays and effect sizes follow
+  the frame's rectangle. The bundle (`dist/galbe-player.js`) is one ES module, 378 kB gzipped.
+- **Embeds**: `inlineBuiltins` (core) turns builtin references into project assets, so an
+  exported scene needs nothing from Galbe's servers; the single-file export inlines the
+  player and the scene (as a data: URL) and works from a double-click, offline. The studio
+  build ships the player at `player/galbe-player.js` (built by a Vite plugin).
+- **Templates** are written as code (`templates/src/definitions.ts`) with seeded ids, so
+  `pnpm --filter @galbe/templates generate` reproduces the `.galbe` files byte for byte (a
+  test checks it); gallery previews are rendered by the player itself.
+- **Bevels**: when the inward bevel of a glyph or shape folds (a feature thinner than twice
+  the bevel), its front and back faces are rebuilt from the region the contracted contour
+  really covers (Clipper union, folded parts excluded) instead of a broken triangulation.
+  Other shapes keep three's faces unchanged; the cost is not measurable.
+- 209 unit tests and 15 Playwright tests (4 new: GLB + USDZ, single-file embed rendered on
+  a blank origin with no network request, embed files, a project from a template).
+
+**Missing / deferred**
+
+- Per-letter motion, material and camera animation, lights, backgrounds, effects and
+  overlays are not part of 3D files (the export dialog lists what was left out).
+- The player is not published to npm yet; the studio's own copy can be hot-linked once the
+  studio is deployed (`/player/` is served with CORS).
+- No preview of the embed inside the studio (the Preview button opens it in a new tab).
+
+**Known issues**
+
+- USDZ has no refraction: glass becomes translucent, and holographic foil exports as
+  iridescence (Quick Look renders it subtly).
+- Single-file embeds carry the HDRI (about 1.5 MB): scenes with an environment weigh 2–4 MB.
+- Features thinner than the bevel become a bevel ridge (the face there has no flat part).
 
 ### v0.3 — 2026-11-24
 

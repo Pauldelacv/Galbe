@@ -32,7 +32,7 @@ import {
 } from './schema/nodes.ts';
 import { CURRENT_SCHEMA_VERSION } from './version.ts';
 
-export const GENERATOR = 'galbe@0.3.0';
+export const GENERATOR = 'galbe@0.4.0';
 
 type DeepPartial<T> = T extends readonly unknown[]
   ? T

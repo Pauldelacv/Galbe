@@ -4,18 +4,17 @@
 
 **An open-source 3D design studio in your browser, made for graphic designers and art directors.**
 
-3D type, extruded logos, objects, social key visuals, motion and interactive embeds —
-without writing code, without installing anything, without an account.
+3D type, extruded logos, objects, social key visuals, motion, 3D models and interactive
+embeds — without writing code, without installing anything, without an account.
 
 <img src="docs/media/demo.gif" width="480" alt="Bending chrome 3D type live in Galbe">
 
 </div>
 
-> **Status: v0.3 — early preview.** Type, Shape (SVG), primitives, 3D objects, materials,
-> lighting, post-processing effects, **motion (timeline, keyframes, presets, camera moves)**,
-> the **Cover** tool (gradients, image and video backgrounds, text overlays), video export and
-> local projects work today. 3D export, embeds and templates are on the
-> [roadmap](./ROADMAP.md).
+> **Status: v0.4 — early preview.** Type, Shape (SVG), primitives, 3D objects, materials,
+> lighting, post-processing effects, motion (timeline, keyframes, presets, camera moves), the
+> Cover tool, image and video export, **3D export (GLB, USDZ for AR)**, **interactive embeds**
+> (`<galbe-scene>`) and **12 templates** work today. See the [roadmap](./ROADMAP.md).
 
 ![Galbe Studio: viewport, layers and inspector](docs/media/studio.jpg)
 
@@ -48,10 +47,18 @@ without writing code, without installing anything, without an account.
 - **Print- and post-ready output.** PNG, JPG or WebP up to 8K with a transparent background,
   rendered in tiles so it works on any graphics card; MP4 (H.264), WebM (VP9, with
   transparency) or PNG sequences rendered frame by frame, identical on every machine.
+- **3D files.** Export the scene as GLB (PBR materials, layer animation, optional camera) for
+  the web, Blender or Figma, or as USDZ to place it in AR on an iPhone — at a real size, on
+  the floor.
+- **Embeds.** One click turns a scene into an interactive web component — drag to orbit,
+  follow the pointer or play with the page scroll — as a single HTML file or a two-line
+  snippet. No account, no hosting service: the player and the scene are files you own.
+- **Templates.** Twelve original starting points (chrome mark, glass type, story key visual,
+  3D sticker, neon sign, A4 poster, title reveal…) to open, restyle and export.
 - **Yours, locally.** No backend: projects autosave in your browser and travel as `.galbe`
   files (scene + fonts + images in one zip). No telemetry.
-- **Open and hackable.** MIT licence, a documented scene format, and small registries for
-  materials, effects, templates and AI providers.
+- **Open and hackable.** MIT licence, a documented scene format, a framework-free engine and
+  embed player, and small registries for materials, effects, templates and AI providers.
 
 ## Quickstart
 
@@ -78,7 +85,8 @@ work but are not tested yet. Video export uses WebCodecs.
 
 ### First minute
 
-1. Press **T** to add text and type in the inspector on the right.
+1. Start from a template (the **Templates** button in the top bar), or press **T** to add text
+   and type in the inspector on the right.
 2. Pick a font (**Built-in** or **Google Fonts**) and a material preset.
 3. In **Scene**, choose a format (1:1, 4:5, 9:16, 16:9, A4), a background and an HDRI.
 4. Turn on **Bend**, **Twist** or **Wave** under _Deform_.
@@ -89,14 +97,14 @@ work but are not tested yet. Video export uses WebCodecs.
    the timeline and **Space** to play. Turn on **Auto-key** (**K**), move the playhead and
    change any value to keyframe it.
 8. Click **Cover** for a gradient, image or video background and text overlays.
-9. Press **Ctrl/⌘ E** to export an image or the animation as a video. Press **?** for every
-   shortcut.
+9. Press **Ctrl/⌘ E** to export an image, the animation as a video, a **3D** model (GLB /
+   USDZ) or an interactive **Embed** for a web page. Press **?** for every shortcut.
 
 Drop a `.galbe`, an SVG, a 3D model, a font, an `.hdr`, images or a zipped PBR texture set,
 a video (background, or a video texture on the selected layer) or a `.cube` LUT anywhere on
 the window to import it.
 
-## What's inside (v0.3)
+## What's inside (v0.4)
 
 |               |                                                                                                                                                                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -109,7 +117,9 @@ the window to import it.
 | **Motion**    | Timeline (duration, 24–60 fps, loop), keyframes on any number or colour with 12 easings, auto-key, motion presets (spin, float, swing, per-letter wave and reveal, material transition), camera orbit / truck / dolly, video textures |
 | **Cover**     | Linear, radial and mesh gradients (6 presets), image and video backgrounds (cover / contain / stretch), 2D text overlays (any font, animatable), safe zones, rule of thirds, golden ratio and column grids                            |
 | **Formats**   | 1:1, 4:5, 9:16, 16:9, A4 @300 dpi, custom                                                                                                                                                                                             |
-| **Export**    | PNG / JPG / WebP, 1× to 8×, up to 8192 px, transparent background; MP4 (H.264), WebM (VP9, alpha), PNG sequence — frame-accurate                                                                                                      |
+| **Export**    | PNG / JPG / WebP, 1× to 8×, up to 8192 px, transparent background; MP4 (H.264), WebM (VP9, alpha), PNG sequence — frame-accurate; GLB (glTF 2.0, PBR extensions, animation) and USDZ (AR Quick Look) at a real-world size             |
+| **Embed**     | `<galbe-scene>` web component: orbit, pointer follow or scroll-driven playback, autoplay, transparency; single self-contained HTML file or player + scene files with a snippet                                                        |
+| **Templates** | 12 original templates (type, logo, social, objects, motion, print) in every format, opened as new projects                                                                                                                            |
 | **Projects**  | IndexedDB autosave with thumbnails, project list, `.galbe` save/open, undo/redo with a history panel, groups                                                                                                                          |
 
 ## Project layout
@@ -118,8 +128,10 @@ the window to import it.
 apps/studio          Vite + React + React Three Fiber studio
 packages/core        Versioned scene schema (Zod), migrations, ops, .galbe format
 packages/engine      Framework-free three.js runtime shared by studio, exports and player
-packages/exporters   Image and video export (GLB/USDZ next)
+packages/exporters   Image, video and 3D (GLB / USDZ) export
+packages/player      <galbe-scene> embed player (web component, no framework)
 packages/assets      Bundled OFL fonts, CC0 HDRIs and matcaps
+templates            The bundled templates (written as code, shipped as .galbe files)
 ```
 
 Read [ARCHITECTURE.md](./ARCHITECTURE.md) for the scene document, the rendering pipeline
@@ -142,11 +154,25 @@ pnpm test:e2e     # Playwright end-to-end tests (builds and serves the studio)
 See [CONTRIBUTING.md](./CONTRIBUTING.md) to add a material, an effect, a template or an AI
 provider.
 
+### Embedding a scene
+
+The studio's **Export › Embed** tab writes everything you need. By hand, it is two lines —
+the player module and the element — with the `.galbe` file next to the page:
+
+```html
+<script type="module" src="galbe-player.js"></script>
+<galbe-scene src="scene.galbe" interaction="orbit" autoplay></galbe-scene>
+```
+
+See [`packages/player`](./packages/player/README.md) for every attribute and the script API.
+
 ## Privacy
 
 Galbe runs entirely in your browser. It only contacts the network to load the studio
 itself, the Google Fonts catalogue and the font files you pick from it (via Fontsource /
-jsDelivr), and the 2K/4K environments you choose (from Poly Haven).
+jsDelivr), and the 2K/4K environments you choose (from Poly Haven). Embeds load nothing but
+their own files: exported scenes carry their fonts and environment, and the player has no
+analytics.
 
 ## Credits & licence
 

@@ -58,7 +58,7 @@ galbe/
 │   ├── exporters/              @galbe/exporters — image, overlays, video (v0.3), GLB/USDZ (v0.4)
 │   ├── player/                 @galbe/player — <galbe-scene> web component (v0.4)
 │   └── ai/                     @galbe/ai — provider-agnostic AI module (v0.5)
-├── templates/                  Bundled .galbe templates (v0.4)
+├── templates/                  @galbe/templates — templates as code → .galbe + gallery (v0.4)
 ├── ARCHITECTURE.md  ROADMAP.md  ASSETS.md  CONTRIBUTING.md  README.md
 └── .github/                    CI, deploy, issue & PR templates
 ```
@@ -75,18 +75,20 @@ galbe/
             └──┬────────┬──┘      └───────────────┘
                │        │
    ┌───────────▼──┐  ┌──▼────────────┐
-   │ @galbe/      │  │ @galbe/player │  (no React)
-   │ exporters    │  └───────────────┘
-   └───────┬──────┘
-           │
-   ┌───────▼──────────────────────────────────┐
+   │ @galbe/      │◄─┤ @galbe/player │  (no React; uses the exporters' overlay drawing)
+   │ exporters    │  └──────┬────────┘
+   └───────┬──────┘         │ bundled by a Vite plugin, shipped at /player/
+           │                │
+   ┌───────▼────────────────▼─────────────────┐
    │ apps/studio (React, R3F, drei, Zustand)   │
    └───────────────────────────────────────────┘
 ```
 
 Internal packages are consumed **from source** (`exports` → `src/index.ts`); Vite and
-Vitest compile TypeScript directly. Packages meant for npm (`@galbe/player`) get a
-library build in v0.4.
+Vitest compile TypeScript directly. `@galbe/player` also has a library build: one
+self-contained ES module (`dist/galbe-player.js`, lazy imports inlined) that defines
+`<galbe-scene>` when imported. `templates/` is a private workspace package whose script
+writes the bundled `.galbe` files.
 
 ### Tooling
 
@@ -329,7 +331,11 @@ thumbnail.png         optional, for file browsers and the project list
    including Extension lookups that opentype.js skips), with opentype.js as fallback;
    ligatures use opentype.js shaping when the font's GSUB is supported.
 4. **Extrusion** — `ExtrudeGeometry` per glyph with `bevelOffset = -bevelSize` so the
-   silhouette stays true to the typeface while the bevel rounds the edges. Results are
+   silhouette stays true to the typeface while the bevel rounds the edges. When a feature
+   is thinner than twice the bevel (hairline serifs, fine strokes), the contracted contour
+   three triangulates for the faces crosses itself; `bevelLids` detects it (non-local
+   segment crossings, grid-accelerated) and rebuilds those faces from the region the
+   contracted contour covers with positive winding (Clipper union), so faces stay whole. Results are
    cached per `(font, glyph, size, depth, bevel, curveSegments)`; repeated letters reuse
    the cached buffers. Glyphs are merged into one geometry with a `glyphIndex`
    attribute (used by per-letter animation in v0.3).
@@ -530,15 +536,57 @@ server in-process.
   studio's `renderFrame(doc, t)` syncs the scene at `t`, waits for every load (fonts,
   textures, worker geometry, video seeks), renders through the effect stack, then draws
   the overlays — the image export uses the same function at the playhead.
-- **3D** (v0.4): `GLTFExporter` (GLB) and `USDZExporter` on a baked copy of the scene.
+- **3D** (v0.4): `bakeScene(content, { format })` copies the engine's content for export:
+  hidden layers dropped, Galbe-only vertex attributes (glyph index) removed, matrix-driven
+  per-path motion written back as position / rotation / scale, materials converted
+  (holographic → iridescence, matcap → `MeshStandardMaterial`, glass → translucent for USD,
+  video textures → their current frame). `placeForExport` scales the content to a real size
+  (1 unit = 1 m) and can stand it on the floor, centred (AR). `sampleNodeAnimation(doc,
+  nodes)` evaluates the timeline at every frame and keeps the layer transforms that change
+  as position / quaternion / scale tracks (quaternions kept in one hemisphere), targeted by
+  uuid; it lists what 3D files cannot carry (per-letter motion, materials, camera…).
+  `encode3D` lazily loads three's `GLTFExporter` (binary, TRS when animated) or
+  `USDZExporter` (Quick Look compatible, plane anchoring, animation).
 
 ---
 
 ## 7. Embed player (v0.4)
 
-`<galbe-scene src="scene.galbe" interaction="orbit|mouse|scroll" autoplay>` — a custom
-element that unpacks the file, builds the scene with `@galbe/engine`, and renders with
-its own loop. No React. The studio's "Embed" export produces the HTML snippet.
+`<galbe-scene src="scene.galbe" interaction="orbit|mouse|scroll|none" autoplay>` — a custom
+element (shadow DOM) around `GalbePlayer`, a framework-free class that:
+
+- reads the file (URL, `data:` URL, Blob or bytes), unpacks it with core and serves its
+  assets from memory (`createMemoryAssetSource`; builtins from a base URL when the scene
+  was not made self-contained);
+- builds the scene with `SceneController` and renders with its own `WebGLRenderer`,
+  `PostStack` and a 2D canvas for overlays (`drawOverlays`), only when something changes,
+  never while off-screen (`IntersectionObserver`), at most 2× DPR;
+- fits the frame in any element size: a narrower element widens the vertical field of view
+  (`fitFov`), and overlays and effect sizes follow the frame's rectangle (`frameRect`);
+- adds the visitor's view on top of the evaluated camera (so camera moves keep playing):
+  `orbit` drags yaw / pitch (touch: horizontal drags, the page still scrolls vertically),
+  `mouse` eases towards the pointer, `scroll` maps the element's progress through the
+  viewport to the timeline (or to a turn for still scenes);
+- plays the timeline when `autoplay` is set, unless the visitor prefers reduced motion,
+  with a play / pause button, and shows the `.galbe` thumbnail as a poster while loading.
+
+The studio's **Embed** export makes the scene self-contained (`inlineBuiltins`: builtin
+fonts, HDRI and matcaps become project assets in the file) and writes either one HTML file
+(player inlined, scene as a `data:` URL — works offline, from a double-click) or a zip with
+`index.html`, `galbe-player.js`, `scene.galbe` and a README. The studio build ships the
+player bundle at `player/galbe-player.js` (Vite plugin `galbe-player-bundle`, built on
+demand in dev); `public/_headers` serves `/player/` and `/builtin/` with CORS so a deployed
+studio can host the player for other sites.
+
+## 7b. Templates (v0.4)
+
+Templates are written as code in `templates/src/definitions.ts` with the core factories and
+builtin assets only. `buildTemplate` runs a definition with seeded ids and a fixed date, so
+`pnpm --filter @galbe/templates generate` writes identical `.galbe` files and
+`templates/index.json` (the gallery: name, category, format, preview, animated) every time;
+a test fails if a committed file is stale. Previews are rendered by the embed player
+(`pnpm --filter @galbe/templates previews`). The studio build copies `templates/` next to the
+app; choosing a template unpacks it and opens it as a new project (new id and dates).
 
 ## 8. AI module (v0.5)
 

@@ -52,6 +52,9 @@ and how the studio is wired.
 | Change what a project can contain    | `packages/core/src/schema`                                        |
 | Change how something renders         | `packages/engine/src`                                             |
 | Change how images/videos are written | `packages/exporters/src`                                          |
+| Change GLB / USDZ export             | `packages/exporters/src/scene3d`                                  |
+| Change the embed player              | `packages/player/src`                                             |
+| Change or add a template             | `templates/src/definitions.ts`                                    |
 | Change the studio UI                 | `apps/studio/src` (`features/`, `panels/`, `ui/`)                 |
 | Add a keyboard shortcut              | `apps/studio/src/lib/hotkeys.ts` (also feeds the `?` cheat sheet) |
 
@@ -128,16 +131,26 @@ reserved words as identifiers (`active`, `half`, `input`, `output`…).
    parameters in `MotionCard` (`MotionSection.tsx`).
 4. Add a test in `packages/core/test/v03.test.ts` (loops, determinism).
 
-### Add a template (v0.4)
+### Add a template
 
-Templates are ordinary `.galbe` files in `templates/`:
+Templates are written as code and shipped as `.galbe` files (`templates/`), so they are
+reviewable, reproducible and always valid:
 
-1. Build the scene in the studio, using only builtin fonts/HDRIs or CC0/OFL assets you add
-   to `ASSETS.md`.
-2. _Save as .galbe_ and drop the file in `templates/<kebab-name>.galbe`.
-3. Add an entry (name, category, frame format) to `templates/index.json`.
+1. Add a definition to `TEMPLATES` in `templates/src/definitions.ts`: a stable kebab-case
+   `id` (never reused), a name, a category (`type`, `logo`, `social`, `objects`, `motion`,
+   `print`), a one-line description, an optional `previewTime`, and a `build()` that returns
+   a document made with the core factories (`createTextNode`, `createPrimitiveNode`,
+   `createMotion`, `createOverlay`…) and the helpers in `src/kit.ts` (`font`, `material`,
+   `effect`, `hdri`). Use builtin fonts, HDRIs and matcaps only.
+2. `pnpm --filter @galbe/templates generate` writes `templates/<id>.galbe` and
+   `templates/index.json` (ids are seeded, so the files only change when the scene does).
+3. `pnpm --filter @galbe/player build`, then `pnpm --filter @galbe/templates previews [id]`
+   renders `templates/previews/<id>.jpg` with the embed player (set
+   `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if Playwright's browser lives elsewhere).
+4. `pnpm test` checks that the files match the definitions and that every preview exists.
 
-Templates must be original designs. Do not recreate templates from other products.
+Templates must be original designs. Do not recreate templates from other products, and keep
+placeholder copy generic (no real brands, people or events).
 
 ### Add an AI provider (v0.5)
 
