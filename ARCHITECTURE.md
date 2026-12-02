@@ -57,7 +57,7 @@ galbe/
 │   ├── engine/                 @galbe/engine — three.js runtime shared by every host
 │   ├── exporters/              @galbe/exporters — image, overlays, video (v0.3), GLB/USDZ (v0.4)
 │   ├── player/                 @galbe/player — <galbe-scene> web component (v0.4)
-│   └── ai/                     @galbe/ai — provider-agnostic AI module (v0.5)
+│   └── ai/                     @galbe/ai — provider-agnostic AI module (v0.7)
 ├── templates/                  Bundled .galbe templates (v0.4)
 ├── ARCHITECTURE.md  ROADMAP.md  ASSETS.md  CONTRIBUTING.md  README.md
 └── .github/                    CI, deploy, issue & PR templates
@@ -540,12 +540,17 @@ server in-process.
 element that unpacks the file, builds the scene with `@galbe/engine`, and renders with
 its own loop. No React. The studio's "Embed" export produces the HTML snippet.
 
-## 8. AI module (v0.5)
+## 8. AI module (v0.7)
 
-`@galbe/ai` defines `AIProvider` (`textToTexture`, `imageTo3D`, `styleVariations`,
-`generateBackground`, each optional and capability-flagged). Adapters: fal.ai,
-Replicate, local ComfyUI. Disabled by default; the user's key is stored locally and
-sent only to the chosen provider. The studio never depends on it.
+`@galbe/ai` defines `AIProvider` (`imageTo3D`, `textToMaterial` (seamless PBR set),
+`editImage` (frame + prompt + optional reference image), `imageToVideo` (optionally a
+seamless loop), `styleVariations`, `generateBackground`, each optional and
+capability-flagged). Adapters: fal.ai first, then a local ComfyUI (workflows included),
+Replicate if asked for. Disabled by default; the user's key is stored locally (never in
+`.galbe` files) and sent only to the chosen provider, and every call is an explicit
+action that shows what will be sent. Results (models, materials, images, videos) are
+stored in the project and in a local generations library with their prompt, model and
+settings. The studio never depends on it.
 
 ---
 

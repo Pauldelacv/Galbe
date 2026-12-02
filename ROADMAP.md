@@ -77,10 +77,112 @@ short "what works / what's missing / known bugs" note at the bottom of its secti
 - ⬜ 12 original templates shipped as `.galbe` files (chrome logo, glass type, 9:16 key visual,
   3D sticker…)
 
+## v0.5 — Effects & interaction ⬜
+
+- ⬜ 20 new effects in the registry: liquid, ripple, waves, melt, stretch, lens distortion,
+  kaleidoscope, mirror, pixel sort, risograph, watercolour, oil paint, edge / toon, CRT,
+  mosaic (squares, hexagons, dots), trail (frame feedback), gradient map, tilt-shift blur,
+  grid repeat, glass lens
+- ⬜ Effect motion, shared by every effect: an effect centre you can move on the frame and a
+  motion mode — **auto** (driven by time, deterministic), **pointer** (the centre follows
+  the cursor) or **drag** — with a spring (mass, smooth / bounce). Pointer and drag work in
+  the viewport and the player; video export uses auto or the keyframed centre
+- ⬜ Image & video effects: start a project from an image or a video alone (no 3D needed),
+  apply the effect stack, export at the source's size and duration
+- ⬜ Hover preview: hovering an effect, material, HDRI, LUT or motion preset previews it live
+  on the canvas; clicking applies it as one history step
+- ⬜ Copy the frame to the clipboard as a PNG (paste into Figma, Slides, Notion…)
+
+## v0.6 — Libraries & materials ⬜
+
+- ⬜ Animations embedded in GLB / FBX files: clip picker, speed, offset, loop / ping-pong /
+  hold, driven by the timeline (exports stay frame-exact) and played by the player
+- ⬜ Per-part materials on imported models: Alt-click a part to give it its own material, as
+  with SVG paths; multi-material models keep one material per part
+- ⬜ Texture projection modes: UV, triplanar, box, spherical, cylindrical — triplanar makes
+  textures sit cleanly on extruded type and logos
+- ⬜ Animated procedural materials as shader presets (flowing iridescence, liquid metal,
+  marble, noise gradients…) with keyframable parameters — the node editor stays in Later
+- ⬜ Inflate: a puffy, balloon-like profile for Type and Shape, next to extrusion + bevel
+- ⬜ Object library: a curated set of CC0 models (Poly Haven, Kenney, Quaternius…),
+  browsable by category, downloaded on demand, every file listed in ASSETS.md
+- ⬜ Icon search: open-licence icon sets through Iconify (MIT / Apache / CC0 sets only),
+  dropped in as SVG shapes, with the licence recorded in the project
+- ⬜ The whole Poly Haven HDRI catalogue, browsable and downloaded on demand (1K–4K)
+- ⬜ One library panel for everything you save: materials, models, shapes, effect stacks
+
+## v0.7 — AI, with your own key ⬜
+
+`@galbe/ai` (see [ARCHITECTURE.md §8](./ARCHITECTURE.md#8-ai-module-v07)). Off by default and
+never required: the key stays in the browser and is sent only to the provider the user
+picked.
+
+- ⬜ Provider settings: fal.ai first, then a local ComfyUI (workflows included); every call
+  is an explicit action that shows what will be sent and, when the provider publishes it,
+  what it costs
+- ⬜ Image → 3D and text → 3D: a textured model layer, with style presets (realistic, toy,
+  cartoon, low poly, hard surface…) and a texture size (1K / 2K / 4K)
+- ⬜ Text → material: a seamless PBR set (colour, normal, roughness) from a prompt or a
+  preset (stone, wood, metal, fabric…), added to the material library
+- ⬜ Frame → image: the current frame plus a prompt and an optional reference image — place
+  the object in a scene, restyle from a reference, transform, product mockup or free
+  prompt; the result becomes a background or an export
+- ⬜ Image → video: animate a render or an image into a short clip, optionally a seamless
+  loop (last frame = first), used as a background, a video texture or an export
+- ⬜ Generations library: every result kept locally with its prompt, model and settings,
+  reusable in any project
+
+## v0.8 — Motion & Cover, round two ⬜
+
+- ⬜ Curve editor for keyframes (custom cubic-bezier easings, in the format since v0.3)
+- ⬜ Audio track: import a sound, waveform on the timeline, muxed into MP4 / WebM exports
+- ⬜ Image, SVG and basic-shape overlays (rectangle, ellipse, line), animatable like text
+- ⬜ Physics-style motion presets — drop, bounce, jiggle, follow-through — baked into
+  keyframes so exports stay deterministic
+- ⬜ Glass refracts gradient, image and video backgrounds even with effects on (v0.3 known
+  issue)
+- ⬜ Real-time playback of keyframed geometry (bevel, deformations) on long texts
+
+## v0.9 — Templates, publishing & onboarding ⬜
+
+- ⬜ About 30 original templates (v0.4's 12 plus new ones using effects, libraries and AI) in
+  five groups: backgrounds, illustration, key visuals, logos, typography
+- ⬜ Template gallery with a looping preview on hover; "Use" opens a copy; save a template's
+  material, model or effect stack to your library
+- ⬜ Your own templates: save a project as a template, share template packs as `.galbe`
+  files; community templates contributed by pull request and shipped in the gallery
+- ⬜ Publishing embeds without a Galbe account: a single-file HTML export, and an optional
+  "Publish" to a static host the user controls (documented Cloudflare R2 / Pages template,
+  any S3-compatible bucket), so Notion, Framer or Readymag get a URL
+- ⬜ A Framer code component and copy-paste snippets for Webflow, Readymag and Notion
+- ⬜ Player options (building on v0.4): spring easing (mass, smooth / bounce), rotation axes,
+  zoom on / off, auto-rotate direction and speed, a texture budget (1K / 2K / 4K) for light
+  embeds, poster image and lazy start, `prefers-reduced-motion`
+- ⬜ Onboarding: contextual tips with their shortcuts, a first-run sample scene, short
+  tutorial videos
+
+## v1.0 — Stable ⬜
+
+- ⬜ `.galbe` format 1.0: frozen, documented as a spec, migrations from every 0.x file
+- ⬜ Firefox and Safari supported and covered by the Playwright suite; embeds tested on iOS
+  and Android
+- ⬜ Performance budget ([ARCHITECTURE.md §9](./ARCHITECTURE.md#9-performance-budget))
+  measured on real hardware: Apple Silicon, a mid-range Windows laptop, an integrated GPU
+- ⬜ Accessibility: the whole studio usable from the keyboard, visible focus, contrast,
+  labels for screen readers
+- ⬜ English and French interface, with an i18n setup open to more languages
+- ⬜ Stable, versioned extension API for materials, effects, templates and AI providers,
+  documented with examples
+- ⬜ Documentation site (user guide, shortcuts, format spec) and a changelog for every release
+
 ## Later ⬜
 
 - ⬜ Procedural node-based materials (from v0.2), with their own node editor
 - ⬜ On-canvas light helpers and gizmos
+- ⬜ Shared team libraries and real-time collaboration — only as an optional, self-hostable
+  server; Galbe keeps working with no account
+
+Not planned: accounts, AI credits, telemetry. Galbe stays local-first.
 
 ---
 
