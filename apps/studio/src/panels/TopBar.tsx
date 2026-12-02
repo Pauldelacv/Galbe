@@ -4,6 +4,7 @@ import {
   FolderOpen,
   HelpCircle,
   LayoutGrid,
+  LayoutTemplate,
   PanelLeft,
   PanelRight,
   Redo2,
@@ -74,6 +75,13 @@ export function TopBar({
           data-testid="projects-button"
         >
           <LayoutGrid />
+        </IconButton>
+        <IconButton
+          label="Templates"
+          onClick={() => openDialog('templates')}
+          data-testid="templates-button"
+        >
+          <LayoutTemplate />
         </IconButton>
         <input
           key={name}

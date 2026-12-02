@@ -1,4 +1,5 @@
 import {
+  type AssetBytes,
   createId,
   GALBE_EXTENSION,
   GALBE_MIME,
@@ -28,16 +29,11 @@ export async function exportGalbeFile(doc: GalbeDocument): Promise<void> {
   );
 }
 
-/**
- * Imports a `.galbe` file as a project and opens it. A file whose project already exists
- * locally is imported as a copy rather than overwriting local work.
- */
-export async function importGalbeFile(
-  file: File,
-): Promise<{ document: GalbeDocument; warnings: string[] }> {
-  const { document, assets, warnings, thumbnail } = await unpackGalbe(
-    new Uint8Array(await file.arrayBuffer()),
-  );
+/** Stores the assets of an unpacked `.galbe` in IndexedDB (content-addressed, deduplicated). */
+export async function storeUnpackedAssets(
+  document: GalbeDocument,
+  assets: ReadonlyMap<string, AssetBytes>,
+): Promise<void> {
   const store = await db();
   for (const [id, asset] of assets) {
     if (await store.getKey('assets', id)) continue;
@@ -51,6 +47,19 @@ export async function importGalbeFile(
       createdAt: new Date().toISOString(),
     });
   }
+}
+
+/**
+ * Imports a `.galbe` file as a project and opens it. A file whose project already exists
+ * locally is imported as a copy rather than overwriting local work.
+ */
+export async function importGalbeFile(
+  file: File,
+): Promise<{ document: GalbeDocument; warnings: string[] }> {
+  const { document, assets, warnings, thumbnail } = await unpackGalbe(
+    new Uint8Array(await file.arrayBuffer()),
+  );
+  await storeUnpackedAssets(document, assets);
   let doc = document;
   if (await projectExists(doc.id)) doc = { ...doc, id: createId(), name: `${doc.name} (imported)` };
   await saveProject(
