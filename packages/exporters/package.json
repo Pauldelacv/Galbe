@@ -1,7 +1,7 @@
 {
   "name": "@galbe/exporters",
-  "version": "0.3.0",
-  "description": "Galbe exporters: images (v0.1), video (v0.3), GLB/USDZ (v0.4).",
+  "version": "0.4.0",
+  "description": "Galbe exporters: images, video, GLB/USDZ.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -19,6 +19,8 @@
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@galbe/assets": "workspace:*",
+    "@galbe/engine": "workspace:*",
     "@types/three": "0.187.0"
   }
 }

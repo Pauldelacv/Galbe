@@ -329,9 +329,59 @@ importers:
         specifier: 0.187.0
         version: 0.187.0
     devDependencies:
+      '@galbe/assets':
+        specifier: workspace:*
+        version: link:../assets
+      '@galbe/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@types/three':
         specifier: 0.187.0
         version: 0.187.0
+
+  packages/player:
+    dependencies:
+      '@galbe/assets':
+        specifier: workspace:*
+        version: link:../assets
+      '@galbe/core':
+        specifier: workspace:*
+        version: link:../core
+      '@galbe/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@galbe/exporters':
+        specifier: workspace:*
+        version: link:../exporters
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+      happy-dom:
+        specifier: 20.0.11
+        version: 20.0.11
+      vite:
+        specifier: 8.3.8
+        version: 8.3.8(@types/node@22.20.5)
+
+  templates:
+    dependencies:
+      '@galbe/assets':
+        specifier: workspace:*
+        version: link:../packages/assets
+      '@galbe/core':
+        specifier: workspace:*
+        version: link:../packages/core
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.65.1
+        version: 1.65.1
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
 
 packages:
 
