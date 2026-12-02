@@ -588,12 +588,17 @@ a test fails if a committed file is stale. Previews are rendered by the embed pl
 (`pnpm --filter @galbe/templates previews`). The studio build copies `templates/` next to the
 app; choosing a template unpacks it and opens it as a new project (new id and dates).
 
-## 8. AI module (v0.5)
+## 8. AI module (v0.7)
 
-`@galbe/ai` defines `AIProvider` (`textToTexture`, `imageTo3D`, `styleVariations`,
-`generateBackground`, each optional and capability-flagged). Adapters: fal.ai,
-Replicate, local ComfyUI. Disabled by default; the user's key is stored locally and
-sent only to the chosen provider. The studio never depends on it.
+`@galbe/ai` defines `AIProvider` (`imageTo3D`, `textToMaterial` (seamless PBR set),
+`editImage` (frame + prompt + optional reference image), `imageToVideo` (optionally a
+seamless loop), `styleVariations`, `generateBackground`, each optional and
+capability-flagged). Adapters: fal.ai first, then a local ComfyUI (workflows included),
+Replicate if asked for. Disabled by default; the user's key is stored locally (never in
+`.galbe` files) and sent only to the chosen provider, and every call is an explicit
+action that shows what will be sent. Results (models, materials, images, videos) are
+stored in the project and in a local generations library with their prompt, model and
+settings. The studio never depends on it.
 
 ---
 

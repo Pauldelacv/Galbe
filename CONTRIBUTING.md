@@ -152,7 +152,7 @@ reviewable, reproducible and always valid:
 Templates must be original designs. Do not recreate templates from other products, and keep
 placeholder copy generic (no real brands, people or events).
 
-### Add an AI provider (v0.5)
+### Add an AI provider (v0.7)
 
 Providers implement the `AIProvider` interface in `packages/ai`:
 
@@ -160,9 +160,9 @@ Providers implement the `AIProvider` interface in `packages/ai`:
 export const myProvider: AIProvider = {
   id: 'my-provider',
   label: 'My provider',
-  capabilities: ['textToTexture', 'imageTo3D'],
+  capabilities: ['textToMaterial', 'imageTo3D'],
   settings: z.object({ apiKey: z.string().min(1) }),
-  async textToTexture(prompt, options, context) {
+  async textToMaterial(prompt, options, context) {
     /* call the API, return PBR maps */
   },
 };
