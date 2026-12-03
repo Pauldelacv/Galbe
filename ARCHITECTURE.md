@@ -143,6 +143,8 @@ GalbeDocument {
   nodes: SceneNode[]                            // flat list, ordered, with parentId
   assets: Record<AssetId, AssetEntry>           // metadata; binaries live in IDB / zip
   effects: EffectSpec[]                         // post-processing stack, ordered (v0.2)
+                                                // v0.5: optional `motion` (centre, mode,
+                                                // auto path, spring) on centred effects
 
   // v0.3 (additive, defaults fill older files → no migration)
   animation: { duration; fps; loop; tracks: Track[]; motions: Motion[] }
@@ -387,9 +389,24 @@ or order rebuilds the composer; param changes only update uniforms. Galbe's own 
 offset and the full output size — and express sizes in document pixels multiplied by
 `uPxScale` (render pixels per document pixel). The viewport preview therefore matches
 exports at any scale, and tiled exports have no seams; tiles are padded by the stack's
-reach (`PostStack.support`). Grain and glitch are seeded, never time-based. LUTs come from
-`.cube` files (`parseCubeLut`) or procedural looks, loaded with the document so exports
-never miss them.
+reach (`PostStack.support`, from each definition's `support`). Grain and glitch are seeded,
+never time-based. LUTs come from `.cube` files (`parseCubeLut`) or procedural looks, loaded
+with the document so exports never miss them. Colour params reach shaders as sRGB values;
+select params as the index of their option.
+
+**v0.5 — centre, time and feedback.** Definitions can declare a movable `center`, a timeline
+animation (`animated`, through an integer `cycles` param) and frame `feedback`. Every
+`GalbeEffect` receives `uCenter` (render pixels, from the document centre or a live one in
+`EffectContext.centers`), `uPhase` (`effectPhase(cycles, t, duration)`: whole cycles per
+loop, so loops stay seamless) and the frame's rectangle (`uFrameOrigin`, `uFrameSize`; an
+embed can letterbox it, `frameRect`). Auto centres are resolved by `evaluateScene`
+(`effectCenterAt`), pointer and drag centres by `EffectInteraction` (core, springs) in the
+host. Effects whose `support` is infinite read the whole frame (lens, kaleidoscope…):
+`PostStack.global` tells exporters to render them in one tile. The trail keeps its last
+output in two half-float targets; hosts call `stepFeedback(dt)` before a render that moves
+time forward and `resetFeedback()` to start afresh (a render without either holds, so
+re-rendering a frame changes nothing), and keep rendering for `feedbackSettle` seconds after
+the last change so a still ends clean.
 
 ### 4.5 Animation
 
@@ -468,7 +485,13 @@ server in-process.
   that time into the document (no undo step, never keyed), so the inspector shows and edits
   what the viewport shows.
 - **`useUiStore`**: selection, active shape path, inspector and left-panel tabs, expanded
-  effect, panel visibility, dialogs, `interacting` flag (drives adaptive quality).
+  effect, panel visibility, dialogs, `interacting` flag (drives adaptive quality), Interact
+  mode (v0.5).
+- **Hover previews** (v0.5): `simulate(action)` runs any action that edits through
+  `update` against a scratch document (no store change, no history, no auto-key) and
+  returns the result; `usePreviewStore` holds it and the viewport shows it instead of the
+  document until the pointer leaves or a real edit happens. Motion previews play from the
+  playhead.
 - **History panel**: lists `past` / `future` labels; clicking an entry calls
   `step(delta)`, i.e. repeated undo/redo.
 - **Grouping** (`groupNodes`, `ungroupNodes`, `reparentNode` in core) preserves world
@@ -492,6 +515,11 @@ server in-process.
   selected node; clicks raycast into the engine group to select (`userData.nodeId`).
 - **Adaptive quality**: while orbiting, dragging a gizmo or a slider, DPR drops to 1;
   full DPR (max 2) is restored when the interaction ends.
+- **Effects in the viewport** (v0.5): the expanded effect's centre is a handle on the frame
+  (with its auto path drawn). **Interact** mode lays a layer over the frame that feeds the
+  pointer to `EffectInteraction`; live centres go to the post stack through
+  `effectRuntime.centers`, never into the document. The frame loop keeps requesting frames
+  while springs move or a trail fades, and steps trails in real time.
 
 ### 5.3 Persistence
 
@@ -535,7 +563,11 @@ server in-process.
   pixels. PNG sequences are streamed into a zip (stored, PNGs are already compressed). The
   studio's `renderFrame(doc, t)` syncs the scene at `t`, waits for every load (fonts,
   textures, worker geometry, video seeks), renders through the effect stack, then draws
-  the overlays — the image export uses the same function at the playhead.
+  the overlays — the image export uses the same function at the playhead. Frame-wide
+  effects render in one tile (up to 8192 px); with a trail, `renderFrame` replays the frames
+  before `t` (`feedback: 'settle'`) or continues from the previous frame (`'step'`, video
+  frames after the first), and the viewport pauses its own renders meanwhile. Copy frame
+  (v0.5) encodes the same render at 1× as a PNG `ClipboardItem`.
 - **3D** (v0.4): `bakeScene(content, { format })` copies the engine's content for export:
   hidden layers dropped, Galbe-only vertex attributes (glyph index) removed, matrix-driven
   per-path motion written back as position / rotation / scale, materials converted
@@ -568,7 +600,10 @@ element (shadow DOM) around `GalbePlayer`, a framework-free class that:
   `mouse` eases towards the pointer, `scroll` maps the element's progress through the
   viewport to the timeline (or to a turn for still scenes);
 - plays the timeline when `autoplay` is set, unless the visitor prefers reduced motion,
-  with a play / pause button, and shows the `.galbe` thumbnail as a poster while loading.
+  with a play / pause button, and shows the `.galbe` thumbnail as a poster while loading;
+- (v0.5) moves pointer effects with the cursor and lets visitors grab drag effects near
+  their centre (before orbiting), with the document's springs (`EffectInteraction`), steps
+  trails in real time and keeps ticking until springs settle and trails fade.
 
 The studio's **Embed** export makes the scene self-contained (`inlineBuiltins`: builtin
 fonts, HDRI and matcaps become project assets in the file) and writes either one HTML file

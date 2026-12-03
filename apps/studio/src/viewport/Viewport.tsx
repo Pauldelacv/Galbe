@@ -1,6 +1,6 @@
 import { getFramePreset } from '@galbe/core';
 import { Canvas } from '@react-three/fiber';
-import { Focus, Move3d, Rotate3d, Scale3d } from 'lucide-react';
+import { Focus, Move3d, Pointer, Rotate3d, Scale3d } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useEngineStatus } from '../engine/studioEngine.ts';
 import { frameSelection } from '../state/actions.ts';
@@ -8,6 +8,7 @@ import { useDocumentStore } from '../state/documentStore.ts';
 import { useUiStore } from '../state/uiStore.ts';
 import { IconButton } from '../ui/controls.tsx';
 import { CameraRig } from './CameraRig.tsx';
+import { EffectHandle, InteractLayer } from './EffectLayer.tsx';
 import { fitFrame } from './frameFit.ts';
 import { GuidesLayer, OverlayLayer } from './OverlayLayer.tsx';
 import { SceneBridge } from './SceneBridge.tsx';
@@ -25,6 +26,8 @@ export function Viewport() {
   const interacting = useUiStore((state) => state.interacting > 0);
   const gizmo = useUiStore((state) => state.gizmo);
   const setGizmo = useUiStore((state) => state.setGizmo);
+  const interact = useUiStore((state) => state.interact);
+  const setInteract = useUiStore((state) => state.setInteract);
   const pointerDown = useRef<{ x: number; y: number } | null>(null);
   const ready = useEngineStatus((state) => state.synced && state.loading === 0);
 
@@ -71,6 +74,15 @@ export function Viewport() {
         <IconButton label="Frame selection (F)" onClick={() => frameSelection()}>
           <Focus />
         </IconButton>
+        <span className={styles.divider} />
+        <IconButton
+          label="Interact (I): drive pointer & drag effects like the embed"
+          active={interact}
+          onClick={() => setInteract(!interact)}
+          data-testid="interact-toggle"
+        >
+          <Pointer />
+        </IconButton>
       </div>
 
       <div
@@ -99,6 +111,11 @@ export function Viewport() {
         </Canvas>
         <OverlayLayer width={size.width} height={size.height} />
         <GuidesLayer />
+        {interact ? (
+          <InteractLayer width={size.width} height={size.height} />
+        ) : (
+          <EffectHandle width={size.width} height={size.height} />
+        )}
       </div>
 
       <div className={styles.frameInfo}>

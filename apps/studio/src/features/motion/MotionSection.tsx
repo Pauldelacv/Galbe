@@ -20,6 +20,7 @@ import { Diamond, Power, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { documentApi, useDocumentStore } from '../../state/documentStore.ts';
 import { keyTime, usePlaybackStore } from '../../state/playbackStore.ts';
+import { previewProps } from '../../state/previewStore.ts';
 import { notify } from '../../state/toastStore.ts';
 import { Field, IconButton, Segmented, Select, Toggle } from '../../ui/controls.tsx';
 import { Section } from '../../ui/Section.tsx';
@@ -37,7 +38,8 @@ function updateMotion(id: string, label: string, recipe: (motion: Draft<Motion>)
   );
 }
 
-export function addMotion(type: MotionType, nodeId?: string): void {
+/** Adds a motion preset to the document (also the hover preview's dry run). */
+function insertMotion(type: MotionType, nodeId?: string): void {
   documentApi.update(
     (draft) => {
       const input: Record<string, unknown> = nodeId ? { nodeId } : {};
@@ -59,6 +61,10 @@ export function addMotion(type: MotionType, nodeId?: string): void {
     },
     { label: `Add ${MOTION_LABELS[type].toLowerCase()}`, animate: false },
   );
+}
+
+export function addMotion(type: MotionType, nodeId?: string): void {
+  insertMotion(type, nodeId);
   usePlaybackStore.setState({ timelineOpen: true });
 }
 
@@ -92,23 +98,30 @@ function keyTransform(node: SceneNode): void {
   notify('Transform keyed at the playhead', 'success');
 }
 
+/** Motion presets as chips: hovering one plays it on the frame, clicking adds it. */
 function AddMotion({ types, nodeId }: { types: readonly MotionType[]; nodeId?: string }) {
   return (
-    <Select
-      label="Add a motion"
-      value=""
-      data-testid="add-motion"
-      onChange={(event) => {
-        if (event.target.value) addMotion(event.target.value as MotionType, nodeId);
-      }}
-    >
-      <option value="">Add motion…</option>
+    <div className={styles.presets} role="group" aria-label="Add a motion" data-testid="add-motion">
       {types.map((type) => (
-        <option key={type} value={type} title={MOTION_HINTS[type]}>
-          {MOTION_LABELS[type]} — {MOTION_HINTS[type]}
-        </option>
+        <button
+          key={type}
+          type="button"
+          className={styles.preset}
+          title={MOTION_HINTS[type]}
+          onClick={() => addMotion(type, nodeId)}
+          data-testid={`add-motion-${type}`}
+          {...previewProps(
+            `motion:${nodeId ?? 'camera'}:${type}`,
+            () => insertMotion(type, nodeId),
+            {
+              animate: true,
+            },
+          )}
+        >
+          {MOTION_LABELS[type]}
+        </button>
       ))}
-    </Select>
+    </div>
   );
 }
 

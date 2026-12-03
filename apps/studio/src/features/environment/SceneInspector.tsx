@@ -7,6 +7,7 @@ import { pickFiles } from '../../lib/files.ts';
 import { frameSelection, resetCamera, setFramePreset } from '../../state/actions.ts';
 import { documentApi, useDocumentStore } from '../../state/documentStore.ts';
 import { addLight, removeLight, updateLight } from '../../state/objectActions.ts';
+import { previewProps } from '../../state/previewStore.ts';
 import { notify } from '../../state/toastStore.ts';
 import { Button, Field, IconButton, Segmented, Select, Toggle } from '../../ui/controls.tsx';
 import { Section } from '../../ui/Section.tsx';
@@ -164,6 +165,11 @@ function EnvironmentSection() {
                   draft.environment.hdri = uri;
                 })
               }
+              {...previewProps(`hdri:${hdri.id}`, () =>
+                set('Environment', (draft) => {
+                  draft.environment.hdri = uri;
+                }),
+              )}
             >
               <img
                 src={`${BUILTIN_BASE_URL}${hdri.preview}`}

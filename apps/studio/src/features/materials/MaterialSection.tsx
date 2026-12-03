@@ -24,6 +24,7 @@ import {
   useMaterialLibrary,
 } from '../../persistence/materialLibrary.ts';
 import { documentApi, useDocumentStore } from '../../state/documentStore.ts';
+import { previewProps } from '../../state/previewStore.ts';
 import { notify } from '../../state/toastStore.ts';
 import { useUiStore } from '../../state/uiStore.ts';
 import { Button, Field, Segmented, Toggle } from '../../ui/controls.tsx';
@@ -135,6 +136,10 @@ export function MaterialSection({ nodes }: { nodes: MeshNode[] }) {
                   const { id: _id, ...spec } = createMaterial(preset.id);
                   replaceSpecs(ids, spec, `Material: ${getMaterialPreset(preset.id)!.name}`);
                 }}
+                {...previewProps(`material:${ids.join(',')}:${preset.id}`, () => {
+                  const { id: _id, ...spec } = createMaterial(preset.id);
+                  replaceSpecs(ids, spec, 'Material preview');
+                })}
               >
                 <span className={styles.swatch} style={{ background: preset.swatch }} />
                 <span className={styles.presetName}>{preset.name}</span>

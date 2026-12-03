@@ -44,6 +44,27 @@ function keyEdits(before: GalbeDocument, after: GalbeDocument): GalbeDocument {
   });
 }
 
+/**
+ * Dry runs (hover previews): while one is open, `update` applies recipes to a scratch
+ * document instead of the store, and `begin` / `end` do nothing. See `simulate`.
+ */
+let dryRun: { doc: GalbeDocument } | null = null;
+
+/**
+ * Runs `action` (any code that edits through `update`) without touching the document or
+ * the history, and returns the document it would produce. Edits are not keyed.
+ */
+export function simulate(action: () => void): GalbeDocument {
+  const previous = dryRun;
+  dryRun = { doc: previous?.doc ?? useDocumentStore.getState().doc };
+  try {
+    action();
+    return dryRun.doc;
+  } finally {
+    dryRun = previous;
+  }
+}
+
 interface HistoryEntry {
   doc: GalbeDocument;
   label: string;
@@ -98,6 +119,10 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
     })),
 
   update: (recipe, options = {}) => {
+    if (dryRun) {
+      dryRun.doc = produce(dryRun.doc, recipe);
+      return;
+    }
     const state = get();
     let next = produce(state.doc, recipe);
     if (next === state.doc) return;
@@ -123,6 +148,7 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
   },
 
   begin: (label = 'Edit') =>
+    dryRun ||
     set((state) =>
       state.transaction
         ? { transaction: { ...state.transaction, depth: state.transaction.depth + 1 } }
@@ -130,6 +156,7 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
     ),
 
   end: () =>
+    dryRun ||
     set((state) => {
       const transaction = state.transaction;
       if (!transaction) return {};
@@ -182,7 +209,7 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
 
 /** Shorthand for non-React code. */
 export const documentApi = {
-  get: () => useDocumentStore.getState().doc,
+  get: () => dryRun?.doc ?? useDocumentStore.getState().doc,
   update: (recipe: (draft: Draft<GalbeDocument>) => void, options?: UpdateOptions) =>
     useDocumentStore.getState().update(recipe, options),
 };

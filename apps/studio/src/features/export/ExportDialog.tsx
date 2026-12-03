@@ -54,7 +54,13 @@ function ImageExport({ tabs }: { tabs: ReactNode }) {
   const frame = useDocumentStore((state) => state.doc.frame);
   const backgroundType = useDocumentStore((state) => state.doc.background.type);
   const [format, setFormat] = useState<ImageFormat>('png');
-  const [scale, setScale] = useState<number>(2);
+  // Image and video projects come out at the source's size; 3D scenes at 2× (retina).
+  const mediaOnly = useDocumentStore(
+    (state) =>
+      !state.doc.nodes.length &&
+      (state.doc.background.type === 'image' || state.doc.background.type === 'video'),
+  );
+  const [scale, setScale] = useState<number>(mediaOnly ? 1 : 2);
   const [transparent, setTransparent] = useState(backgroundType === 'transparent');
   const [quality, setQuality] = useState(0.92);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);

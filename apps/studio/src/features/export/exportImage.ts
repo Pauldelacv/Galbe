@@ -1,7 +1,7 @@
 import { MAX_EXPORT_SIDE } from '@galbe/core';
 import { IMAGE_MIME, type ImageFormat, type RenderedImage, scaledSize } from '@galbe/exporters';
 import { refreshViewport } from '../../engine/frame.ts';
-import { requestRender } from '../../engine/studioEngine.ts';
+import { requestRender, viewport } from '../../engine/studioEngine.ts';
 import { downloadBlob, slugify } from '../../lib/files.ts';
 import { useDocumentStore } from '../../state/documentStore.ts';
 import { usePlaybackStore } from '../../state/playbackStore.ts';
@@ -18,7 +18,7 @@ export interface ExportImageOptions {
 
 export const EXTENSIONS: Record<ImageFormat, string> = { png: 'png', jpeg: 'jpg', webp: 'webp' };
 
-async function encode(canvas: unknown, mime: string, quality?: number): Promise<Blob> {
+export async function encode(canvas: unknown, mime: string, quality?: number): Promise<Blob> {
   const c = canvas as OffscreenCanvas | HTMLCanvasElement;
   if ('convertToBlob' in c)
     return c.convertToBlob({ type: mime, ...(quality !== undefined ? { quality } : {}) });
@@ -65,6 +65,7 @@ export async function exportImage(options: ExportImageOptions): Promise<Rendered
       formatHonoured: blob.type === '' || blob.type === mime,
     };
   } finally {
+    viewport.post?.resetFeedback();
     refreshViewport();
     requestRender();
   }

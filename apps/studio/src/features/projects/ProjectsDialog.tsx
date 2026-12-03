@@ -1,4 +1,4 @@
-import { FilePlus2, FolderOpen, LayoutTemplate, Trash2 } from 'lucide-react';
+import { FilePlus2, FolderOpen, ImagePlus, LayoutTemplate, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { pickFiles } from '../../lib/files.ts';
 import { importGalbeFile } from '../../persistence/galbeFiles.ts';
@@ -15,6 +15,7 @@ import { notify } from '../../state/toastStore.ts';
 import { useUiStore } from '../../state/uiStore.ts';
 import { Button, IconButton } from '../../ui/controls.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
+import { pickMediaProject } from './mediaProject.ts';
 import styles from './ProjectsDialog.module.css';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -81,6 +82,16 @@ export function ProjectsDialog() {
             Open .galbe file
           </Button>
           <span style={{ flex: 1 }} />
+          <Button
+            icon={<ImagePlus />}
+            title="Apply effects to a photo or a video: the frame takes its size and length"
+            onClick={async () => {
+              if (await pickMediaProject()) close();
+            }}
+            data-testid="new-media-project"
+          >
+            From image or video
+          </Button>
           <Button
             icon={<LayoutTemplate />}
             onClick={() => useUiStore.getState().openDialog('templates')}

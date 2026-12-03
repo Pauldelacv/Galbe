@@ -54,6 +54,13 @@ test.beforeEach(async ({ page }) => {
   await sceneReady(page);
 });
 
+/** Adds an effect from the effect browser (opening it when it is closed). */
+async function addEffect(page: Page, type: string) {
+  if (!(await page.getByTestId('effect-browser').isVisible()))
+    await page.getByTestId('add-effect').click();
+  await page.getByTestId(`add-effect-${type}`).click();
+}
+
 const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <circle cx="50" cy="50" r="45" fill="#ff4d2e"/>
   <path d="M30 30h40v40H30z M40 40v20h20V40z" fill="#ffffff" fill-rule="evenodd"/>
@@ -113,8 +120,8 @@ test('effects render in the viewport and in exports', async ({ page }) => {
   const errors = collectErrors(page);
   const before = await viewportPixel(page, 4, 4);
   await page.getByRole('radio', { name: /^Effects/ }).click();
-  await page.getByTestId('add-effect').selectOption('vignette');
-  await page.getByTestId('add-effect').selectOption('bloom');
+  await addEffect(page, 'vignette');
+  await addEffect(page, 'bloom');
   await expect(page.getByTestId('effect-vignette')).toBeVisible();
   // Vignette darkens the corner; the flat background stays opaque.
   const after = await viewportPixel(page, 4, 4);
@@ -122,7 +129,7 @@ test('effects render in the viewport and in exports', async ({ page }) => {
   expect(after[0]!).toBeLessThan(before[0]!);
 
   // Removing DOF used to break the stack: add and remove it, effects keep working.
-  await page.getByTestId('add-effect').selectOption('dof');
+  await addEffect(page, 'dof');
   await page.getByTestId('effect-dof').getByRole('button', { name: 'Remove' }).click();
   expect((await viewportPixel(page, 4, 4))[3]).toBe(255);
 

@@ -1,5 +1,6 @@
 import type { EvaluatedScene, GalbeDocument } from '@galbe/core';
 import { applyRenderSettings } from '@galbe/engine';
+import { effectRuntime } from './effectRuntime.ts';
 import { controller, viewport } from './studioEngine.ts';
 
 /**
@@ -7,7 +8,11 @@ import { controller, viewport } from './studioEngine.ts';
  * scene, then the render settings and effect stack of that frame. Used by the viewport,
  * and by exports for every frame (deterministic stepping).
  */
-export function showFrame(doc: GalbeDocument, time: number): EvaluatedScene {
+export function showFrame(
+  doc: GalbeDocument,
+  time: number,
+  options: { live?: boolean } = {},
+): EvaluatedScene {
   const evaluated = controller.syncAt(doc, time);
   const shown = evaluated.doc;
   if (viewport.gl) applyRenderSettings(viewport.gl, shown.render);
@@ -19,6 +24,10 @@ export function showFrame(doc: GalbeDocument, time: number): EvaluatedScene {
     context: {
       focusDistance: Math.hypot(px - tx, py - ty, pz - tz),
       lut: (uri) => controller.luts.get(uri),
+      time: evaluated.time,
+      duration: shown.animation.duration,
+      fps: shown.animation.fps,
+      ...(options.live ? { centers: effectRuntime.centers } : {}),
     },
   });
   return evaluated;

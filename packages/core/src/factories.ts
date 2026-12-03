@@ -1,8 +1,15 @@
-import { defaultEffectParams, type EffectSpec, EffectSpecSchema } from './effects.ts';
+import {
+  defaultEffectParams,
+  type EffectSpec,
+  EffectSpecSchema,
+  getEffectDefinition,
+} from './effects.ts';
 import { createId } from './ids.ts';
 import { DEFAULT_FONT } from './presets/fonts.ts';
+import { FRAME_PRESETS, MAX_EXPORT_SIDE } from './presets/frames.ts';
 import { DEFAULT_MATERIAL_PRESET_ID, getMaterialPreset } from './presets/materials.ts';
 import { type Motion, MotionSchema } from './schema/animation.ts';
+import type { AssetUri } from './schema/common.ts';
 import { type Overlay, OverlaySchema } from './schema/cover.ts';
 import {
   type GalbeDocument,
@@ -32,7 +39,7 @@ import {
 } from './schema/nodes.ts';
 import { CURRENT_SCHEMA_VERSION } from './version.ts';
 
-export const GENERATOR = 'galbe@0.4.0';
+export const GENERATOR = 'galbe@0.5.0';
 
 type DeepPartial<T> = T extends readonly unknown[]
   ? T
@@ -98,12 +105,18 @@ export function createMatcapMaterial(
   return MatcapMaterialSchema.parse({ ...input, id: input.id ?? createId(), type: 'matcap' });
 }
 
-export function createEffect(type: string, params: EffectSpec['params'] = {}): EffectSpec {
+/** An effect with its default params (and a centre, for effects that have one). */
+export function createEffect(
+  type: string,
+  params: EffectSpec['params'] = {},
+  motion?: import('zod').input<typeof EffectSpecSchema>['motion'],
+): EffectSpec {
   return EffectSpecSchema.parse({
     id: createId(),
     type,
     enabled: true,
     params: { ...defaultEffectParams(type), ...params },
+    ...(motion || getEffectDefinition(type)?.center ? { motion: motion ?? {} } : {}),
   });
 }
 
@@ -150,4 +163,44 @@ export function createMotion<T extends Motion['type']>(
     Motion,
     { type: T }
   >;
+}
+
+/** An image or a video a project is started from (v0.5). */
+export interface MediaProjectSource {
+  kind: 'image' | 'video';
+  uri: AssetUri;
+  /** Pixel size of the image or video. */
+  width: number;
+  height: number;
+  /** Seconds (videos). */
+  duration?: number;
+  name?: string;
+}
+
+/**
+ * A project made of one image or video and nothing else: the frame takes the source's size
+ * (long side capped to the largest export) and, for a video, the timeline its duration, so
+ * effects apply to the media and exports come out at the source's size and length.
+ */
+export function createMediaDocument(source: MediaProjectSource): GalbeDocument {
+  const fit = Math.min(1, MAX_EXPORT_SIDE / Math.max(source.width, source.height, 1));
+  const width = Math.max(16, Math.round(source.width * fit));
+  const height = Math.max(16, Math.round(source.height * fit));
+  const preset =
+    FRAME_PRESETS.find((p) => p.width === width && p.height === height)?.id ?? 'custom';
+  const media =
+    source.kind === 'image'
+      ? { type: 'image' as const, image: source.uri, fit: 'cover' as const }
+      : { type: 'video' as const, video: source.uri, fit: 'cover' as const, loop: true };
+  const duration =
+    source.kind === 'video' && source.duration && Number.isFinite(source.duration)
+      ? Math.min(600, Math.max(0.1, Math.round(source.duration * 1000) / 1000))
+      : undefined;
+  return createDocument({
+    name: source.name ?? (source.kind === 'image' ? 'Image' : 'Video'),
+    frame: { preset, width, height },
+    background: media,
+    ground: { contactShadow: { enabled: false } },
+    ...(duration ? { animation: { duration, fps: 30, loop: true } } : {}),
+  });
 }

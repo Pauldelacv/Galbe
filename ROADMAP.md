@@ -84,21 +84,23 @@ short "what works / what's missing / known bugs" note at the bottom of its secti
 - ✅ Fixed in passing: bevelled faces broke on features thinner than the bevel (hairline
   serifs)
 
-## v0.5 — Effects & interaction ⬜
+## v0.5 — Effects & interaction ✅
 
-- ⬜ 20 new effects in the registry: liquid, ripple, waves, melt, stretch, lens distortion,
+- ✅ 20 new effects in the registry: liquid, ripple, waves, melt, stretch, lens distortion,
   kaleidoscope, mirror, pixel sort, risograph, watercolour, oil paint, edge / toon, CRT,
   mosaic (squares, hexagons, dots), trail (frame feedback), gradient map, tilt-shift blur,
-  grid repeat, glass lens
-- ⬜ Effect motion, shared by every effect: an effect centre you can move on the frame and a
+  grid repeat, glass lens — 32 effects in all, browsed by category
+- ✅ Effect motion, shared by every effect: an effect centre you can move on the frame and a
   motion mode — **auto** (driven by time, deterministic), **pointer** (the centre follows
   the cursor) or **drag** — with a spring (mass, smooth / bounce). Pointer and drag work in
   the viewport and the player; video export uses auto or the keyframed centre
-- ⬜ Image & video effects: start a project from an image or a video alone (no 3D needed),
+- ✅ Image & video effects: start a project from an image or a video alone (no 3D needed),
   apply the effect stack, export at the source's size and duration
-- ⬜ Hover preview: hovering an effect, material, HDRI, LUT or motion preset previews it live
+- ✅ Hover preview: hovering an effect, material, HDRI, LUT or motion preset previews it live
   on the canvas; clicking applies it as one history step
-- ⬜ Copy the frame to the clipboard as a PNG (paste into Figma, Slides, Notion…)
+- ✅ Copy the frame to the clipboard as a PNG (paste into Figma, Slides, Notion…)
+- ✅ Fixed in passing: effect colours (halftone, dither, ASCII, vignette inks) rendered darker
+  than picked (they were converted to linear light twice)
 
 ## v0.6 — Libraries & materials ⬜
 
@@ -194,6 +196,68 @@ Not planned: accounts, AI credits, telemetry. Galbe stays local-first.
 ---
 
 ## Milestone notes
+
+### v0.5 — 2026-12-03
+
+**Works**
+
+- **20 new effects** (`EFFECT_DEFINITIONS`, now in six categories): liquid, ripple, waves,
+  melt, stretch, lens distortion, kaleidoscope, mirror, pixel sort, risograph, watercolour,
+  oil paint, edge / toon, CRT, mosaic (squares, hexagons, dots), trail, gradient map,
+  tilt-shift, grid repeat and glass lens. Each is a `GalbeEffect` shader in full-frame pixel
+  coordinates, so it previews like it exports at any size. Definitions now also declare a
+  category, a movable centre, a timeline animation and their reach (`support`), which drives
+  tile padding; select params reach shaders as option indices, generically.
+- **Time without breaking loops**: animated effects take a whole number of cycles per loop
+  (`effectPhase`), so flows, ripples and spins loop seamlessly, and frames stay a pure
+  function of (document, time).
+- **Effect motion** (`EffectSpec.motion`, optional — older files load unchanged): a centre,
+  a mode (fixed, auto, pointer, drag), an auto path (orbit, figure eight, sweep, bounce,
+  drift; loops per timeline loop, radius) and a spring (mass, smooth, bounce).
+  `evaluateScene` moves auto centres; centres are keyable like any value. Pointer and drag
+  run in `EffectInteraction` (core, pure and DOM-free, frame-rate independent springs),
+  shared by the studio's **Interact** mode (`I`) and the player, where a press near a drag
+  effect's centre grabs it instead of orbiting. Exports always show the rest (or auto /
+  keyed) position.
+- **Trails** (frame feedback): the trail effect keeps the previous output in ping-pong
+  half-float targets. Hosts drive it explicitly (`PostStack.stepFeedback` / `resetFeedback`):
+  the viewport and the player step in real time and keep drawing until the trail has faded
+  (`feedbackSettle`); videos step one frame at a time from a pre-roll at the end of the loop,
+  and images replay the frames before the playhead, so a still shows the trail it has in
+  motion.
+- **Frame-wide effects** (lens, kaleidoscope, mirror, stretch, grid repeat, trail, CRT) are
+  exported in one tile up to 8192 px instead of padded tiles.
+- **Studio**: an effect browser by category with search; a centre handle on the frame (drag,
+  arrow keys, auto path drawn); a "Centre & motion" section in every centred effect.
+- **Image & video projects**: Projects → From image or video makes a document with no 3D,
+  the frame at the source's size (long side capped at 8192) and, for a video, the timeline at
+  its length; image exports of such projects default to 1×.
+- **Hover previews** for effects, material presets, HDRIs, LUT looks and motion presets
+  (which play while hovered): `simulate()` runs the real action as a dry run on a scratch
+  document, the viewport shows it, the document and the history stay untouched; clicking
+  runs the action once (one undo step). Skipped on touch-only devices.
+- **Copy frame** (`⌘/Ctrl ⇧ C` or the top bar): the frame at the playhead at 1×, with effects
+  and overlays, as a PNG on the clipboard.
+- 227 unit tests and 22 Playwright tests (7 new: hover preview and one-step add, every new
+  effect rendering alone and all together, centre drag + undo + pointer springs in Interact
+  mode, a frame-wide stack exported at 2×, an image project exported at its size, the
+  clipboard PNG, and pointer effects in a single-file embed).
+
+**Missing / deferred**
+
+- Pointer and drag movements cannot be recorded as keyframes yet; exports show the effect
+  at its centre.
+- Video projects export without their audio (exports have no audio track yet).
+- Beyond the GPU's texture limit, frame-wide effects fall back to tiles and can show seams.
+- The trail follows real time in the viewport and the player (its length depends on the
+  frame rate there); exports are exact, one step per timeline frame.
+
+**Known issues**
+
+- While Interact is on, the viewport does not orbit or select (toggle it off with `I`).
+- Two risograph inks cannot print black: the darkest tone is their overprint.
+- The selection gizmo goes through the effect stack in the viewport (distorted, trailed);
+  it never reaches exports.
 
 ### v0.4 — 2026-12-02
 

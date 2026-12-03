@@ -9,7 +9,7 @@ import {
   type VideoFormat,
 } from '@galbe/exporters';
 import { refreshViewport } from '../../engine/frame.ts';
-import { controller, requestRender } from '../../engine/studioEngine.ts';
+import { controller, requestRender, viewport } from '../../engine/studioEngine.ts';
 import { downloadBlob, slugify } from '../../lib/files.ts';
 import { useDocumentStore } from '../../state/documentStore.ts';
 import { usePlaybackStore } from '../../state/playbackStore.ts';
@@ -45,6 +45,7 @@ export async function exportVideo(options: ExportVideoOptions): Promise<Rendered
   const alpha = options.transparent && options.format !== 'mp4';
   const canvas: ComposeCanvas = defaultCanvas(size.width, size.height);
   controller.setPlaying(false);
+  viewport.exporting = true;
   try {
     const result = await renderVideo({
       ...size,
@@ -54,8 +55,10 @@ export async function exportVideo(options: ExportVideoOptions): Promise<Rendered
       alpha,
       ...(options.bitrate ? { bitrate: options.bitrate * 1e6 } : {}),
       canvas,
-      drawFrame: async (_index, time) => {
+      drawFrame: async (index, time) => {
         await renderFrame(doc, time, {
+          // Trails: the first frame replays the end of the loop, the others follow on.
+          feedback: index === 0 ? 'settle' : 'step',
           ...size,
           transparent: alpha,
           // Opaque formats get a solid base where nothing is drawn.
@@ -73,6 +76,8 @@ export async function exportVideo(options: ExportVideoOptions): Promise<Rendered
     );
     return result;
   } finally {
+    viewport.exporting = false;
+    viewport.post?.resetFeedback();
     refreshViewport();
     requestRender();
   }

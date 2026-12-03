@@ -23,3 +23,32 @@
   color: var(--g-text-strong);
   font-weight: var(--g-weight-medium);
 }
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-space-1);
+  margin-bottom: var(--g-space-3);
+}
+
+.preset {
+  min-width: 0;
+  height: 26px;
+  padding: 0 var(--g-space-2);
+  border: 0;
+  border-radius: var(--g-radius-sm);
+  background: rgb(255 255 255 / 0.03);
+  box-shadow: inset 0 0 0 1px var(--g-border);
+  color: var(--g-text);
+  font-size: var(--g-text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset:hover,
+.preset:focus-visible {
+  background: var(--g-accent-soft);
+  color: var(--g-text-strong);
+  outline: none;
+}

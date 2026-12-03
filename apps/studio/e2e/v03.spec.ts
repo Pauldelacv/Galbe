@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => {
 test('motion presets animate on the timeline, deterministically', async ({ page }) => {
   const errors = collectErrors(page);
   await page.getByTestId('layers').locator('li').first().click();
-  await page.getByTestId('add-motion').selectOption('spin');
+  await page.getByTestId('add-motion-spin').click();
   await expect(page.getByTestId('motion-spin')).toBeVisible();
   await expect(page.getByTestId('timeline')).toBeVisible();
 
@@ -199,7 +199,7 @@ test('exports the timeline as a PNG sequence and a WebM', async ({ page }) => {
     }),
   );
   await page.getByTestId('layers').locator('li').first().click();
-  await page.getByTestId('add-motion').selectOption('swing');
+  await page.getByTestId('add-motion-swing').click();
 
   await page.getByTestId('export-button').click();
   await page.getByRole('radio', { name: 'PNG seq.' }).click();

@@ -79,11 +79,17 @@ export const viewport: {
   camera: Camera | null;
   /** Post-processing stack bound to the viewport renderer. */
   post: PostStack | null;
+  /**
+   * True while a video export renders frame after frame: the viewport skips its own
+   * renders so trails (frame feedback) carry from one exported frame to the next.
+   */
+  exporting: boolean;
 } = {
   gl: null,
   scene: null,
   camera: null,
   post: null,
+  exporting: false,
 };
 
 export function setInvalidate(fn: () => void): void {

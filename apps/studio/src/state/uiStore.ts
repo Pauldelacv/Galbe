@@ -35,6 +35,11 @@ export interface UiState {
   expandedEffect: string | null;
   /** Path selected inside a shape (its material is edited). */
   activePath: string | null;
+  /**
+   * Interact mode (v0.5): the pointer drives pointer / drag effects in the viewport like
+   * in the embed player, instead of selecting and orbiting.
+   */
+  interact: boolean;
 
   select: (ids: string[], mode?: 'replace' | 'toggle') => void;
   setGizmo: (mode: GizmoMode) => void;
@@ -46,6 +51,7 @@ export interface UiState {
   setLeftTab: (tab: UiState['leftTab']) => void;
   setExpandedEffect: (id: string | null) => void;
   setActivePath: (id: string | null) => void;
+  setInteract: (on: boolean) => void;
   setActiveOverlay: (id: string | null) => void;
   setGuides: (guides: Partial<Guides>) => void;
 }
@@ -72,6 +78,7 @@ export const useUiStore = create<UiState>()((set) => ({
   leftTab: 'layers',
   expandedEffect: null,
   activePath: null,
+  interact: false,
   activeOverlay: null,
   guides: readGuides(),
 
@@ -100,6 +107,7 @@ export const useUiStore = create<UiState>()((set) => ({
       inspectorTab: expandedEffect ? 'effects' : useUiStore.getState().inspectorTab,
     }),
   setActivePath: (activePath) => set({ activePath }),
+  setInteract: (interact) => set({ interact }),
   setActiveOverlay: (activeOverlay) => set({ activeOverlay }),
   setGuides: (guides) =>
     set((state) => {

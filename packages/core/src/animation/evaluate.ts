@@ -1,3 +1,4 @@
+import { type EffectMotion, effectCenterAt, isEffectAnimated } from '../effects.ts';
 import type {
   Animation,
   CameraMotion,
@@ -115,12 +116,15 @@ export interface EvaluatedScene {
 }
 
 /** Whether the document has anything that changes over time. */
-export function isAnimated(doc: Pick<GalbeDocument, 'animation' | 'background'>): boolean {
+export function isAnimated(
+  doc: Pick<GalbeDocument, 'animation' | 'background'> & Partial<Pick<GalbeDocument, 'effects'>>,
+): boolean {
   const { tracks, motions } = doc.animation;
   return (
     tracks.some((track) => track.enabled && track.keyframes.length > 1) ||
     motions.some((motion) => motion.enabled) ||
-    doc.background.type === 'video'
+    doc.background.type === 'video' ||
+    (doc.effects ?? []).some(isEffectAnimated)
   );
 }
 
@@ -331,7 +335,10 @@ function applyNodeMotion(
 export function evaluateScene(doc: GalbeDocument, t: number): EvaluatedScene {
   const parts: Record<string, PartMotion[]> = {};
   const { tracks, motions, duration } = doc.animation;
-  if (!tracks.length && !motions.length) return { doc, parts, time: t };
+  const autoEffects = doc.effects.filter(
+    (effect) => effect.enabled && effect.motion?.mode === 'auto',
+  );
+  if (!tracks.length && !motions.length && !autoEffects.length) return { doc, parts, time: t };
   const writer = new PathWriter(doc);
 
   for (const track of tracks) {
@@ -354,6 +361,15 @@ export function evaluateScene(doc: GalbeDocument, t: number): EvaluatedScene {
       const camera = writer.get('camera') as Camera;
       writer.set('camera', applyCameraMotion(camera, motion, cameraAmount(motion, p)));
     }
+  }
+
+  // Effect centres travelling along their auto path (around their keyframed position).
+  const aspect = doc.frame.width / doc.frame.height;
+  for (const effect of autoEffects) {
+    const path = `effects.${effect.id}.motion`;
+    const motion = writer.get(path) as EffectMotion | undefined;
+    if (!motion) continue;
+    writer.set(`${path}.center`, effectCenterAt(motion, t, duration, aspect));
   }
   return { doc: writer.value, parts, time: t };
 }

@@ -1,11 +1,17 @@
 import {
+  createEffect,
+  EFFECT_CATEGORIES,
   EFFECT_DEFINITIONS,
+  EFFECT_PATHS,
   type EffectDefinition,
+  type EffectMotion,
   type EffectParam,
   type EffectSpec,
+  effectMotion,
   getEffectDefinition,
   resolveEffectParams,
 } from '@galbe/core';
+import type { Draft } from 'immer';
 import {
   ChevronDown,
   ChevronUp,
@@ -14,15 +20,18 @@ import {
   FileUp,
   GripVertical,
   Plus,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react';
-import { type DragEvent, useState } from 'react';
+import { type DragEvent, useEffect, useRef, useState } from 'react';
 import { pickFiles } from '../../lib/files.ts';
-import { useDocumentStore } from '../../state/documentStore.ts';
+import { documentApi, useDocumentStore } from '../../state/documentStore.ts';
 import { addEffect, moveEffect, removeEffect, updateEffect } from '../../state/objectActions.ts';
+import { endPreview, previewProps } from '../../state/previewStore.ts';
 import { notify } from '../../state/toastStore.ts';
 import { useUiStore } from '../../state/uiStore.ts';
-import { Field, IconButton, Select, Toggle } from '../../ui/controls.tsx';
+import { Button, Field, IconButton, Kbd, Segmented, Select, Toggle } from '../../ui/controls.tsx';
 import { ColorField, NumberField } from '../inspector/fields.tsx';
 import { importLutFile } from '../objects/importObjects.ts';
 import styles from './EffectsPanel.module.css';
@@ -37,6 +46,7 @@ export function EffectsPanel() {
   const setExpanded = useUiStore((state) => state.setExpandedEffect);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState(effects.length === 0);
 
   const onDrop = (event: DragEvent, targetId: string) => {
     event.preventDefault();
@@ -52,33 +62,26 @@ export function EffectsPanel() {
   return (
     <div className={styles.panel} data-testid="effects-panel">
       <div className={styles.add}>
-        <Select
-          label="Add effect"
-          value=""
+        <Button
+          icon={browsing ? <X /> : <Plus />}
+          onClick={() => setBrowsing(!browsing)}
+          aria-expanded={browsing}
           data-testid="add-effect"
-          onChange={(event) => {
-            if (event.target.value) addEffect(event.target.value);
-          }}
         >
-          <option value="">Add an effect…</option>
-          <optgroup label="Light (before tone mapping)">
-            {EFFECT_DEFINITIONS.filter((d) => d.stage === 'hdr').map((definition) => (
-              <option key={definition.type} value={definition.type}>
-                {definition.label}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Look (after tone mapping)">
-            {EFFECT_DEFINITIONS.filter((d) => d.stage === 'display').map((definition) => (
-              <option key={definition.type} value={definition.type}>
-                {definition.label}
-              </option>
-            ))}
-          </optgroup>
-        </Select>
+          {browsing ? 'Close' : 'Add effect'}
+        </Button>
       </div>
+      {browsing && (
+        <EffectBrowser
+          onPick={(type) => {
+            addEffect(type);
+            setBrowsing(false);
+          }}
+          onClose={() => setBrowsing(false)}
+        />
+      )}
 
-      {!effects.length && (
+      {!effects.length && !browsing && (
         <div className={styles.empty}>
           <Plus />
           <p>
@@ -179,6 +182,92 @@ export function EffectsPanel() {
   );
 }
 
+/** Adds an effect to the document (the preview's dry run: no UI side effects). */
+const insertEffect = (type: string) =>
+  documentApi.update((draft) => void draft.effects.push(createEffect(type)), {
+    label: 'Add effect',
+  });
+
+/**
+ * Every effect by category. Hovering a tile previews it on the frame; clicking adds it
+ * (one undo step).
+ */
+function EffectBrowser({
+  onPick,
+  onClose,
+}: {
+  onPick: (type: string) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    searchRef.current?.focus({ preventScroll: true });
+    return () => endPreview();
+  }, []);
+  const needle = query.trim().toLowerCase();
+  const matches = (definition: EffectDefinition) =>
+    !needle ||
+    definition.label.toLowerCase().includes(needle) ||
+    definition.description.toLowerCase().includes(needle);
+  return (
+    <div
+      className={styles.browser}
+      data-testid="effect-browser"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <label className={styles.search}>
+        <Search />
+        <input
+          ref={searchRef}
+          type="search"
+          placeholder="Search effects"
+          aria-label="Search effects"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      {EFFECT_CATEGORIES.map((category) => {
+        const definitions = EFFECT_DEFINITIONS.filter(
+          (definition) => definition.category === category.id && matches(definition),
+        );
+        if (!definitions.length) return null;
+        return (
+          <section key={category.id} className={styles.category}>
+            <h4>{category.label}</h4>
+            <div className={styles.tiles}>
+              {definitions.map((definition) => (
+                <button
+                  key={definition.type}
+                  type="button"
+                  className={styles.tile}
+                  title={definition.description}
+                  onClick={() => onPick(definition.type)}
+                  data-testid={`add-effect-${definition.type}`}
+                  {...previewProps(`effect:${definition.type}`, () =>
+                    insertEffect(definition.type),
+                  )}
+                >
+                  {definition.label}
+                  {definition.stage === 'hdr' && <span className={styles.stage}>HDR</span>}
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+      <p className={styles.hint}>
+        Hover an effect to preview it on the frame; click to add it. <Kbd>Esc</Kbd> closes.
+      </p>
+    </div>
+  );
+}
+
 function EffectParams({
   effect,
   definition,
@@ -206,6 +295,8 @@ function EffectParams({
             value={params[key]!}
             assets={assets}
             onChange={(value) => setParam(key, param.label, value)}
+            previewKey={`${effect.id}:${key}`}
+            onPreview={(value) => setParam(key, param.label, value)}
             onImport={
               param.kind === 'asset'
                 ? async () => {
@@ -222,6 +313,188 @@ function EffectParams({
           />
         );
       })}
+      {definition.center && <MotionControls effect={effect} label={definition.label} />}
+    </div>
+  );
+}
+
+const MODES = [
+  { value: 'fixed', label: 'Fixed', title: 'The centre stays where you put it (or keyframe it).' },
+  { value: 'auto', label: 'Auto', title: 'The centre travels along a looping path.' },
+  {
+    value: 'pointer',
+    label: 'Pointer',
+    title: 'The centre follows the cursor (Interact mode, embeds).',
+  },
+  { value: 'drag', label: 'Drag', title: 'Grab the centre and throw it (Interact mode, embeds).' },
+] as const;
+
+const PATH_LABELS: Record<(typeof EFFECT_PATHS)[number], string> = {
+  orbit: 'Orbit',
+  figure8: 'Figure eight',
+  sweep: 'Sweep',
+  bob: 'Bounce',
+  drift: 'Drift',
+};
+
+/** Centre and motion of an effect (v0.5): position, auto path, pointer / drag spring. */
+function MotionControls({ effect, label }: { effect: EffectSpec; label: string }) {
+  const motion = effectMotion(effect);
+  const edit = (what: string, recipe: (motion: Draft<EffectMotion>) => void) =>
+    updateEffect(effect.id, `${label}: ${what}`, (draft) => {
+      if (!draft.motion) draft.motion = structuredClone(effectMotion({}));
+      recipe(draft.motion);
+    });
+  return (
+    <div className={styles.motion} data-testid="effect-motion">
+      <h4>Centre & motion</h4>
+      <NumberField
+        label="Centre X"
+        value={motion.center[0] * 100}
+        min={-50}
+        max={150}
+        softMin={0}
+        softMax={100}
+        defaultValue={50}
+        unit="%"
+        precision={1}
+        onChange={(value) =>
+          edit('Centre', (draft) => {
+            draft.center[0] = value / 100;
+          })
+        }
+      />
+      <NumberField
+        label="Centre Y"
+        value={motion.center[1] * 100}
+        min={-50}
+        max={150}
+        softMin={0}
+        softMax={100}
+        defaultValue={50}
+        unit="%"
+        precision={1}
+        onChange={(value) =>
+          edit('Centre', (draft) => {
+            draft.center[1] = value / 100;
+          })
+        }
+      />
+      <p className={styles.hint}>Or drag the centre handle on the frame. Keyable.</p>
+      <Segmented
+        label="Motion"
+        value={motion.mode}
+        options={MODES}
+        onChange={(mode) =>
+          edit('Motion', (draft) => {
+            draft.mode = mode;
+          })
+        }
+      />
+      {motion.mode === 'auto' && (
+        <>
+          <Field label="Path">
+            <Select
+              label="Path"
+              value={motion.path}
+              onChange={(event) =>
+                edit('Path', (draft) => {
+                  draft.path = event.target.value as EffectMotion['path'];
+                })
+              }
+            >
+              {EFFECT_PATHS.map((path) => (
+                <option key={path} value={path}>
+                  {PATH_LABELS[path]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <NumberField
+            label="Radius"
+            value={motion.radius * 100}
+            min={0}
+            max={200}
+            softMax={60}
+            defaultValue={15}
+            unit="%"
+            title="How far the centre travels, in frame heights."
+            onChange={(value) =>
+              edit('Radius', (draft) => {
+                draft.radius = value / 100;
+              })
+            }
+          />
+          <NumberField
+            label="Loops"
+            value={motion.cycles}
+            min={-32}
+            max={32}
+            softMin={-4}
+            softMax={4}
+            step={1}
+            precision={0}
+            defaultValue={1}
+            title="Trips along the path per loop of the timeline (negative: backwards)."
+            onChange={(value) =>
+              edit('Loops', (draft) => {
+                draft.cycles = Math.round(value);
+              })
+            }
+          />
+        </>
+      )}
+      {(motion.mode === 'pointer' || motion.mode === 'drag') && (
+        <>
+          <NumberField
+            label="Mass"
+            value={motion.spring.mass}
+            min={0.1}
+            max={10}
+            softMax={4}
+            defaultValue={1}
+            precision={2}
+            title="Heavier centres move more slowly."
+            onChange={(value) =>
+              edit('Mass', (draft) => {
+                draft.spring.mass = value;
+              })
+            }
+          />
+          <NumberField
+            label="Smooth"
+            value={motion.spring.smooth * 100}
+            min={0}
+            max={100}
+            defaultValue={35}
+            unit="%"
+            title="How long the centre takes to catch up."
+            onChange={(value) =>
+              edit('Smooth', (draft) => {
+                draft.spring.smooth = value / 100;
+              })
+            }
+          />
+          <NumberField
+            label="Bounce"
+            value={motion.spring.bounce * 100}
+            min={0}
+            max={100}
+            defaultValue={30}
+            unit="%"
+            title="How much the centre overshoots."
+            onChange={(value) =>
+              edit('Bounce', (draft) => {
+                draft.spring.bounce = value / 100;
+              })
+            }
+          />
+          <p className={styles.hint}>
+            Try it in the viewport with Interact (<Kbd>I</Kbd>) — it works the same in embeds.
+            Images and videos show the effect at its centre.
+          </p>
+        </>
+      )}
     </div>
   );
 }
@@ -231,12 +504,17 @@ function ParamControl({
   value,
   assets,
   onChange,
+  previewKey,
+  onPreview,
   onImport,
 }: {
   param: EffectParam;
   value: number | boolean | string;
   assets: ReturnType<typeof useDocumentStore.getState>['doc']['assets'];
   onChange: (value: number | boolean | string) => void;
+  /** Hover previews (LUT looks): applies `value` in a dry run. */
+  previewKey: string;
+  onPreview: (value: string) => void;
   onImport?: (() => Promise<void>) | undefined;
 }) {
   switch (param.kind) {
@@ -282,27 +560,45 @@ function ParamControl({
       const custom = current.startsWith('asset:') ? assets[current.slice(6)] : undefined;
       return (
         <Field label={param.label}>
-          <Select
-            label={param.label}
-            value={current}
-            onChange={(event) => {
-              if (event.target.value === '__import') void onImport?.();
-              else onChange(event.target.value);
-            }}
-          >
+          <div className={styles.looks} role="radiogroup" aria-label={param.label}>
             {param.builtins.map((option) => (
-              <option key={option.value} value={option.value}>
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={option.value === current}
+                className={styles.look}
+                data-active={option.value === current || undefined}
+                onClick={() => onChange(option.value)}
+                data-testid={`look-${option.value.split('/').pop()}`}
+                {...previewProps(`${previewKey}:${option.value}`, () => onPreview(option.value))}
+              >
                 {option.label}
-              </option>
+              </button>
             ))}
-            {custom && <option value={current}>{custom.name}</option>}
-            <option value="__import">Import .cube…</option>
-          </Select>
-          {onImport && (
-            <IconButton size="sm" label="Import a .cube LUT" onClick={() => void onImport()}>
-              <FileUp />
-            </IconButton>
-          )}
+            {custom && (
+              <button
+                type="button"
+                role="radio"
+                aria-checked
+                className={styles.look}
+                data-active
+                title={custom.name}
+              >
+                {custom.name}
+              </button>
+            )}
+            {onImport && (
+              <button
+                type="button"
+                className={styles.look}
+                onClick={() => void onImport()}
+                title="Import a .cube LUT"
+              >
+                <FileUp /> Import .cube
+              </button>
+            )}
+          </div>
         </Field>
       );
     }

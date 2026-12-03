@@ -1,6 +1,8 @@
 import {
   type EffectSpec,
   type EffectStage,
+  effectMotion,
+  effectPhase,
   getEffectDefinition,
   type RenderSettings,
   resolveEffectParams,
@@ -43,6 +45,28 @@ import {
   type FrameInfo,
   type GalbeEffect,
 } from './customEffects.ts';
+import {
+  createCrtEffect,
+  createGlassLensEffect,
+  createGradientMapEffect,
+  createGridRepeatEffect,
+  createKaleidoscopeEffect,
+  createLensEffect,
+  createLiquidEffect,
+  createMeltEffect,
+  createMirrorEffect,
+  createMosaicEffect,
+  createOilPaintEffect,
+  createPixelSortEffect,
+  createRippleEffect,
+  createRisographEffect,
+  createStretchEffect,
+  createTiltShiftEffect,
+  createToonEffect,
+  createWatercolourEffect,
+  createWavesEffect,
+} from './moreEffects.ts';
+import { createTrailEffect, TrailEffect } from './trail.ts';
 
 export type EffectParams = Record<string, number | boolean | string>;
 
@@ -51,6 +75,16 @@ export interface EffectContext {
   focusDistance: number;
   /** Resolves a LUT asset URI to a 3D texture (async; null while loading). */
   lut: (uri: string) => Data3DTexture | null;
+  /** Timeline time and loop length in seconds (animated effects; default 0 and 1). */
+  time?: number;
+  duration?: number;
+  /** Timeline frames per second (trails fade per frame; default 30). */
+  fps?: number;
+  /**
+   * Live centres of pointer / drag effects by effect id (frame coordinates). Effects not
+   * listed use their document centre (already moved along auto paths by evaluateScene).
+   */
+  centers?: ReadonlyMap<string, readonly [number, number]>;
 }
 
 /**
@@ -59,7 +93,13 @@ export interface EffectContext {
  */
 export interface EffectImplementation {
   create(camera: Camera): Effect;
-  update(effect: Effect, params: EffectParams, frame: FrameInfo, context: EffectContext): void;
+  update(
+    effect: Effect,
+    params: EffectParams,
+    frame: FrameInfo,
+    context: EffectContext,
+    spec: EffectSpec,
+  ): void;
 }
 
 const registry = new Map<string, EffectImplementation>();
@@ -72,27 +112,46 @@ export function hasEffectImplementation(type: string): boolean {
   return registry.has(type);
 }
 
-const SELECT_VALUES: Record<string, Record<string, number>> = {
-  mode: { mono: 0, cmyk: 1, color: 2 },
-  shape: { dot: 0, line: 1, square: 2 },
-  pattern: { bayer2: 2, bayer4: 4, bayer8: 8 },
-  palette: { color: 0, mono: 1, duotone: 2 },
-  colorMode: { original: 0, mono: 1 },
-};
+export function getEffectImplementation(type: string): EffectImplementation | undefined {
+  return registry.get(type);
+}
 
-/** Copies params onto a GalbeEffect's uniforms (selects mapped to numbers). */
+/** A select param's value as the index of its option (how shaders receive choices). */
+function optionIndex(type: string, key: string, value: string): number | null {
+  const param = getEffectDefinition(type)?.params[key];
+  if (param?.kind !== 'select') return null;
+  return Math.max(
+    0,
+    param.options.findIndex((option) => option.value === value),
+  );
+}
+
+/** Centre and phase of an effect at the context's time (v0.5 effect motion). */
+function applyMotion(
+  target: GalbeEffect,
+  spec: EffectSpec,
+  params: EffectParams,
+  context: EffectContext,
+): void {
+  const center = context.centers?.get(spec.id) ?? effectMotion(spec).center;
+  const cycles = typeof params.cycles === 'number' ? params.cycles : 0;
+  target.setMotion(center, effectPhase(cycles, context.time ?? 0, context.duration ?? 1));
+}
+
+/** Copies params onto a GalbeEffect's uniforms (selects become option indices). */
 function galbe(
   factory: () => GalbeEffect,
   rename: Record<string, string> = {},
 ): EffectImplementation {
   return {
     create: factory,
-    update(effect, params, frame) {
+    update(effect, params, frame, context, spec) {
       const target = effect as GalbeEffect;
       target.setFrame(frame);
+      applyMotion(target, spec, params, context);
       for (const [key, value] of Object.entries(params)) {
-        const mapped = typeof value === 'string' && SELECT_VALUES[key]?.[value];
-        target.set(rename[key] ?? key, mapped !== undefined && mapped !== false ? mapped : value);
+        const index = typeof value === 'string' ? optionIndex(spec.type, key, value) : null;
+        target.set(rename[key] ?? key, index ?? value);
       }
     },
   };
@@ -130,6 +189,42 @@ registerEffect('halftone', galbe(createHalftoneEffect, { mix: 'mix_' }));
 registerEffect('dither', galbe(createDitherEffect));
 registerEffect('ascii', galbe(createAsciiEffect));
 registerEffect('glitch', galbe(createGlitchEffect));
+// v0.5
+registerEffect('liquid', galbe(createLiquidEffect));
+registerEffect('ripple', galbe(createRippleEffect));
+registerEffect('waves', galbe(createWavesEffect, { cross: 'cross_' }));
+registerEffect('melt', galbe(createMeltEffect));
+registerEffect('stretch', galbe(createStretchEffect));
+registerEffect('lens', galbe(createLensEffect));
+registerEffect('kaleidoscope', galbe(createKaleidoscopeEffect));
+registerEffect('mirror', galbe(createMirrorEffect));
+registerEffect('gridRepeat', galbe(createGridRepeatEffect));
+registerEffect('mosaic', galbe(createMosaicEffect));
+registerEffect('pixelSort', galbe(createPixelSortEffect, { length: 'length_' }));
+registerEffect('risograph', galbe(createRisographEffect));
+registerEffect('watercolour', galbe(createWatercolourEffect));
+registerEffect('oilPaint', galbe(createOilPaintEffect, { texture: 'texture_' }));
+registerEffect('toon', galbe(createToonEffect));
+registerEffect('crt', galbe(createCrtEffect));
+registerEffect('gradientMap', galbe(createGradientMapEffect, { mix: 'mix_' }));
+registerEffect('tiltShift', galbe(createTiltShiftEffect));
+registerEffect('glassLens', galbe(createGlassLensEffect));
+registerEffect('trail', {
+  create: createTrailEffect,
+  update(effect, params, frame, context, spec) {
+    const trail = effect as TrailEffect;
+    trail.setFrame(frame);
+    applyMotion(trail, spec, params, context);
+    trail.params = {
+      persistence: Number(params.persistence),
+      blend: String(params.blend),
+      zoom: Number(params.zoom),
+      driftX: Number(params.driftX),
+      driftY: Number(params.driftY),
+      tint: String(params.tint),
+    };
+  },
+});
 registerEffect('lut', {
   create: () => createLutEffect(null),
   update(effect, p, frame, context) {
@@ -163,6 +258,17 @@ export interface PostRenderView {
   offsetY: number;
 }
 
+/** A rectangle as fractions of the output (0,0 top-left). */
+export interface FrameRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Trails fade below this share of their first value before a still image is "settled". */
+const FEEDBACK_EPSILON = 1 / 400;
+
 /**
  * The post-processing stack: scene → HDR effects (bloom, DOF) → tone mapping → display
  * effects, each display effect in its own pass so they can sample their neighbours. When
@@ -182,6 +288,8 @@ export class PostStack {
   private effects: EffectSpec[] = [];
   private frameHeight = 1080;
   private context: EffectContext = { focusDistance: 7, lut: () => null };
+  private frameRect: FrameRect | null = null;
+  private feedback = { dt: 0, reset: true };
   private readonly size = new Vector2();
   private pixelRatio = 0;
   private scene: Scene | null = null;
@@ -204,37 +312,82 @@ export class PostStack {
     );
   }
 
-  /** Spatial support of the stack in document pixels (for export tile padding). */
+  private get enabled(): EffectSpec[] {
+    return this.effects.filter(
+      (effect) => effect.enabled && registry.has(effect.type) && getEffectDefinition(effect.type),
+    );
+  }
+
+  /**
+   * Spatial support of the stack in document pixels (for export tile padding): how far
+   * an output pixel can read from. Infinity when an effect reads the whole frame (lens,
+   * kaleidoscope, trails…): such stacks are rendered in one tile (see `global`).
+   */
   get support(): number {
     let support = 0;
-    for (const effect of this.effects) {
-      if (!effect.enabled) continue;
-      const p = resolveEffectParams(effect);
-      if (effect.type === 'bloom') support = Math.max(support, 160);
-      if (effect.type === 'dof') support = Math.max(support, Number(p.bokeh) * 4);
-      for (const key of ['size', 'cell', 'block', 'amount', 'split', 'pixelSize'])
-        if (typeof p[key] === 'number' && key !== 'amount')
-          support = Math.max(support, Number(p[key]));
-      if (effect.type === 'chromaticAberration') support = Math.max(support, Number(p.amount));
+    for (const effect of this.enabled) {
+      const definition = getEffectDefinition(effect.type)!;
+      if (definition.support)
+        support = Math.max(support, definition.support(resolveEffectParams(effect)));
     }
     return support;
   }
 
+  /** True when an effect reads the whole frame: tiled renders would show seams. */
+  get global(): boolean {
+    return this.support === Number.POSITIVE_INFINITY;
+  }
+
+  /** True when an enabled effect keeps an image between frames (trails). */
+  get hasFeedback(): boolean {
+    return this.enabled.some((effect) => !!getEffectDefinition(effect.type)!.feedback);
+  }
+
+  /**
+   * Seconds a trail needs to fade out once the image stops changing (hosts keep
+   * rendering that long so the still frame ends clean). 0 without feedback.
+   */
+  get feedbackSettle(): number {
+    const fps = this.context.fps ?? 30;
+    let frames = 0;
+    for (const effect of this.enabled) {
+      const keep = getEffectDefinition(effect.type)!.feedback?.(resolveEffectParams(effect)) ?? 0;
+      if (keep > 0)
+        frames = Math.max(frames, Math.log(FEEDBACK_EPSILON) / Math.log(Math.min(keep, 0.995)));
+    }
+    return frames / fps;
+  }
+
+  /** The next render moves trails `dt` seconds forward (several calls add up). */
+  stepFeedback(dt: number): void {
+    this.feedback.dt += Math.max(0, dt);
+  }
+
+  /** The next render starts trails afresh (no history). */
+  resetFeedback(): void {
+    this.feedback = { dt: 0, reset: true };
+  }
+
   sync(
     effects: readonly EffectSpec[],
-    options: { frameHeight: number; render: RenderSettings; context: EffectContext },
+    options: {
+      frameHeight: number;
+      render: RenderSettings;
+      context: EffectContext;
+      /** Where the document frame sits in the output (embeds); default: all of it. */
+      frameRect?: FrameRect | null;
+    },
   ): void {
     this.effects = [...effects];
     this.frameHeight = options.frameHeight;
     this.context = options.context;
+    this.frameRect = options.frameRect ?? null;
     this.toneMode = TONE_MODES[options.render.toneMapping];
     this.toneMapping.mode = this.toneMode;
   }
 
   private ensure(scene: Scene, camera: Camera): EffectComposer {
-    const enabled = this.effects.filter(
-      (effect) => effect.enabled && registry.has(effect.type) && getEffectDefinition(effect.type),
-    );
+    const enabled = this.enabled;
     const ordered = [
       ...enabled.filter((e) => getEffectDefinition(e.type)!.stage === 'hdr'),
       ...enabled.filter((e) => getEffectDefinition(e.type)!.stage === 'display'),
@@ -319,8 +472,24 @@ export class PostStack {
       height: buffer.y,
       pxScale: fullHeight / Math.max(this.frameHeight, 1),
     };
+    const rect = this.frameRect;
+    if (rect) {
+      frame.frameX = rect.x * fullWidth;
+      frame.frameY = rect.y * fullHeight;
+      frame.frameWidth = rect.width * fullWidth;
+      frame.frameHeight = rect.height * fullHeight;
+    }
+    const feedback = { ...this.feedback, fps: this.context.fps ?? 30 };
+    this.feedback = { dt: 0, reset: false };
     for (const slot of this.slots) {
-      slot.implementation.update(slot.effect, resolveEffectParams(slot.spec), frame, this.context);
+      slot.implementation.update(
+        slot.effect,
+        resolveEffectParams(slot.spec),
+        frame,
+        this.context,
+        slot.spec,
+      );
+      if (slot.effect instanceof TrailEffect) slot.effect.feedback = feedback;
     }
     // The background composite works in full-frame coordinates too (gradients, media).
     this.background.setFrame(frame);

@@ -1,3 +1,4 @@
+import { copyFrameToClipboard } from '../features/export/copyFrame.ts';
 import {
   addText,
   deleteSelection,
@@ -65,6 +66,14 @@ export function createHotkeys(actions: { saveFile: () => void; openFile: () => v
       description: 'Open a .galbe file',
       match: (e) => mod(e) && key(e, 'o'),
       run: actions.openFile,
+    },
+    {
+      id: 'copy-frame',
+      group: 'General',
+      keys: [MOD, '⇧', 'C'],
+      description: 'Copy the frame as PNG',
+      match: (e) => mod(e) && e.shiftKey && key(e, 'c'),
+      run: () => void copyFrameToClipboard(),
     },
     {
       id: 'shortcuts',
@@ -177,6 +186,14 @@ export function createHotkeys(actions: { saveFile: () => void; openFile: () => v
       description: 'Scale gizmo',
       match: (e) => plain(e) && key(e, 'r'),
       run: () => ui().setGizmo('scale'),
+    },
+    {
+      id: 'interact',
+      group: 'Viewport',
+      keys: ['I'],
+      description: 'Interact: drive pointer & drag effects',
+      match: (e) => plain(e) && key(e, 'i'),
+      run: () => ui().setInteract(!ui().interact),
     },
     {
       id: 'frame',

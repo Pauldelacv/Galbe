@@ -85,15 +85,19 @@ HDRIs, then run `pnpm test` (every preset is validated).
 An effect has two halves:
 
 1. **Its definition** — plain data in `packages/core/src/effects.ts` (`EFFECT_DEFINITIONS`):
-   type, label, stage and params. Params are self-describing (`number`, `boolean`, `color`,
-   `select`, `asset`) with ranges and defaults; they drive validation, defaults **and** the
-   inspector UI, which is generated from them.
+   type, label, category, stage and params. Params are self-describing (`number`,
+   `boolean`, `color`, `select`, `asset`) with ranges and defaults; they drive validation,
+   defaults **and** the inspector UI, which is generated from them. Optional flags:
+   `center: true` (a movable centre with auto / pointer / drag motion), `animated: true`
+   (moves with the timeline through an integer `cycles` param), `support` (how far, in
+   document pixels, an output pixel reads: tile padding; `Infinity` for frame-wide effects).
 
    ```ts
    {
      type: 'posterize',
      label: 'Posterize',
      description: 'Reduces the number of colour levels.',
+     category: 'colour',
      stage: 'display', // 'hdr' runs before tone mapping (bloom, DOF), 'display' after
      params: { levels: num('Levels', 6, 2, 32, { integer: true, step: 1, precision: 0 }) },
    }
@@ -111,12 +115,21 @@ An effect has two halves:
    });
    ```
 
-Rules: effects must be deterministic for a given document (seed any noise; no clock);
+   Most effects can use the `galbe(factory, renames)` helper in `PostStack.ts`, which sets
+   the frame, the centre and the phase, copies every param to the uniform of the same name
+   (selects as the index of their option, colours as sRGB) and renames params whose name is
+   a GLSL built-in (`mix` → `mix_`, `length` → `length_`).
+
+Rules: effects must be deterministic for a given document (seed any noise; no clock —
+animate with `uPhase` and periodic functions only, so loops stay seamless);
 screen-space effects extend `GalbeEffect` and work in **full-frame pixels**
 (`framePx(uv)`, `tileUv(px)`) with sizes multiplied by `uPxScale`, so the viewport matches
 exports and tiled 8K exports have no seams. Colour work happens in display space
-(`toSrgb` / `toLinear`). Write your own GLSL and keep it in the effect's file. Avoid GLSL
-reserved words as identifiers (`active`, `half`, `input`, `output`…).
+(`toSrgb` / `toLinear`). The centre is `uCenter` and the frame `uFrameOrigin` /
+`uFrameSize`, in the same render pixels as `framePx(uv)`. Write your own GLSL and keep it in
+the effect's file. Avoid GLSL reserved words and built-ins as identifiers (`active`, `half`,
+`input`, `output`, `mix`, `length`, `texture`, `smooth`…). The Playwright test "every v0.5
+effect renders" compiles each shader; add new types to it.
 
 ### Add a motion preset
 

@@ -1,21 +1,31 @@
 import { BlendFunction, Effect, EffectAttribute } from 'postprocessing';
-import { Color, type Data3DTexture, Uniform, Vector2 } from 'three';
+import { Color, type Data3DTexture, LinearSRGBColorSpace, Uniform, Vector2 } from 'three';
 import { BACKGROUND_GLSL } from '../background/BackgroundLayer.ts';
 
 /*
  * Galbe's own screen-space effects. They work in *full-frame pixel* coordinates
  * (`uOffset` + uv × resolution) so tiled exports have no seams, and their sizes are
  * multiplied by `uPxScale` (render pixels per document pixel) so the viewport preview
- * matches exports at any resolution. Colour work happens in sRGB (display) space.
+ * matches exports at any resolution. Colour work happens in sRGB (display) space, and
+ * colour params reach the shaders as sRGB values (convert with `toLinear` to mix with the
+ * linear image).
  */
 
 const COMMON = /* glsl */ `
 uniform vec2 uFull;
 uniform vec2 uOffset;
 uniform float uPxScale;
+// v0.5: the frame's rectangle (bottom-left origin, render px), the effect's centre in the
+// same space, and the phase of its timeline animation (0–1, whole cycles per loop).
+uniform vec2 uFrameOrigin;
+uniform vec2 uFrameSize;
+uniform vec2 uCenter;
+uniform float uPhase;
+#define TAU 6.283185307179586
 
 vec2 framePx(const in vec2 uv) { return uOffset + uv * resolution; }
 vec2 tileUv(const in vec2 px) { return (px - uOffset) / resolution; }
+vec4 samplePx(const in vec2 px) { return texture2D(inputBuffer, tileUv(px)); }
 vec3 toSrgb(const in vec3 c) {
   vec3 x = max(c, vec3(0.0));
   return mix(x * 12.92, 1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, x));
@@ -47,6 +57,14 @@ export interface FrameInfo {
   height: number;
   /** Render pixels per document pixel. */
   pxScale: number;
+  /**
+   * The document frame inside the full output, in render pixels from the top-left. Equal to
+   * the full output except in embeds whose element has another aspect than the frame.
+   */
+  frameX?: number;
+  frameY?: number;
+  frameWidth?: number;
+  frameHeight?: number;
 }
 
 type Uniforms = Map<string, Uniform<unknown>>;
@@ -58,6 +76,10 @@ export class GalbeEffect extends Effect {
       ['uFull', new Uniform<unknown>(new Vector2(1, 1))],
       ['uOffset', new Uniform<unknown>(new Vector2())],
       ['uPxScale', new Uniform<unknown>(1)],
+      ['uFrameOrigin', new Uniform<unknown>(new Vector2())],
+      ['uFrameSize', new Uniform<unknown>(new Vector2(1, 1))],
+      ['uCenter', new Uniform<unknown>(new Vector2(0.5, 0.5))],
+      ['uPhase', new Uniform<unknown>(0)],
     ]);
     for (const [key, value] of Object.entries(uniforms)) map.set(key, new Uniform<unknown>(value));
     super(name, COMMON + body, {
@@ -67,19 +89,51 @@ export class GalbeEffect extends Effect {
     });
   }
 
+  private frame: FrameInfo | null = null;
+  private center: readonly [number, number] = [0.5, 0.5];
+
   setFrame(frame: FrameInfo): void {
+    this.frame = frame;
     this.uniforms.get('uFull')!.value.set(frame.fullWidth, frame.fullHeight);
     // Convert the top-left tile origin to a bottom-left one (uv space).
     this.uniforms
       .get('uOffset')!
       .value.set(frame.offsetX, frame.fullHeight - frame.offsetY - frame.height);
     this.uniforms.get('uPxScale')!.value = frame.pxScale;
+    const x = frame.frameX ?? 0;
+    const y = frame.frameY ?? 0;
+    const width = frame.frameWidth ?? frame.fullWidth;
+    const height = frame.frameHeight ?? frame.fullHeight;
+    this.uniforms.get('uFrameOrigin')!.value.set(x, frame.fullHeight - y - height);
+    this.uniforms.get('uFrameSize')!.value.set(width, height);
+    this.placeCenter();
+  }
+
+  /** Centre in frame coordinates (0,0 top-left) and animation phase. */
+  setMotion(center: readonly [number, number], phase: number): void {
+    this.center = center;
+    this.uniforms.get('uPhase')!.value = phase;
+    this.placeCenter();
+  }
+
+  private placeCenter(): void {
+    const frame = this.frame;
+    if (!frame) return;
+    const x = frame.frameX ?? 0;
+    const y = frame.frameY ?? 0;
+    const width = frame.frameWidth ?? frame.fullWidth;
+    const height = frame.frameHeight ?? frame.fullHeight;
+    this.uniforms
+      .get('uCenter')!
+      .value.set(x + this.center[0] * width, frame.fullHeight - (y + this.center[1] * height));
   }
 
   set(name: string, value: unknown): void {
     const uniform = this.uniforms.get(name);
     if (!uniform) return;
-    if (uniform.value instanceof Color && typeof value === 'string') uniform.value.set(value);
+    // Colours stay sRGB (no conversion to the linear working space).
+    if (uniform.value instanceof Color && typeof value === 'string')
+      uniform.value.setStyle(value, LinearSRGBColorSpace);
     else uniform.value = value;
   }
 }
@@ -135,7 +189,7 @@ uniform float amount;
 uniform bool radial;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   vec2 px = framePx(uv);
-  vec2 fromCentre = (px - uFull * 0.5) / (0.5 * length(uFull));
+  vec2 fromCentre = (px - uCenter) / (0.5 * length(uFrameSize));
   vec2 dir = radial ? fromCentre : vec2(1.0, 0.0);
   vec2 shift = dir * amount * uPxScale / resolution;
   float r = texture2D(inputBuffer, uv + shift).r;
@@ -155,10 +209,10 @@ uniform float offset;
 uniform float softness;
 uniform vec3 color;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  vec2 q = framePx(uv) / uFull - 0.5;
+  vec2 q = (framePx(uv) - uCenter) / uFrameSize;
   float d = length(q) * 1.41421356;
   float v = smoothstep(offset, offset + softness, d) * darkness;
-  outputColor = vec4(mix(inputColor.rgb, color, v), max(inputColor.a, v));
+  outputColor = vec4(mix(inputColor.rgb, toLinear(color), v), max(inputColor.a, v));
 }`,
     { darkness: 0.55, offset: 0.45, softness: 0.5, color: new Color('#000000') },
   );
@@ -282,7 +336,7 @@ export const createDitherEffect = () =>
   new GalbeEffect(
     'GalbeDither',
     /* glsl */ `
-uniform float pattern; // 2, 4 or 8
+uniform float pattern; // 0: 2×2, 1: 4×4, 2: 8×8
 uniform float palette; // 0 colour, 1 mono, 2 duotone
 uniform float levels;
 uniform float pixelSize;
@@ -298,7 +352,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float s = max(floor(pixelSize * uPxScale + 0.5), 1.0);
   vec2 cell = floor(framePx(uv) / s);
   vec3 c = clamp(toSrgb(texture2D(inputBuffer, tileUv((cell + 0.5) * s)).rgb), 0.0, 1.0);
-  float threshold = pattern < 3.0 ? bayer2(cell) : pattern < 6.0 ? bayer4(cell) : bayer8(cell);
+  float threshold = pattern < 0.5 ? bayer2(cell) : pattern < 1.5 ? bayer4(cell) : bayer8(cell);
   float steps = max(levels - 1.0, 1.0);
   vec3 result;
   if (palette < 0.5) {
@@ -310,7 +364,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   outputColor = vec4(toLinear(clamp(result, 0.0, 1.0)), inputColor.a);
 }`,
     {
-      pattern: 4,
+      pattern: 1,
       palette: 2,
       levels: 2,
       pixelSize: 2,

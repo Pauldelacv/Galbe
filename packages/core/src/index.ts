@@ -1,5 +1,6 @@
 export * from './animation/index.ts';
 export * from './assets.ts';
+export * from './effectInteraction.ts';
 export * from './effects.ts';
 export * from './embed.ts';
 export * from './factories.ts';
