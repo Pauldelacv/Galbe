@@ -36,6 +36,7 @@ const STYLE = /* css */ `
   position: absolute; inset: 0; display: grid; place-items: center; padding: 16px;
   font: 13px/1.4 system-ui, sans-serif; color: #888; text-align: center;
 }
+.error[hidden] { display: none; }
 `;
 
 const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>';

@@ -1,5 +1,5 @@
 import { BlendFunction, Effect, EffectAttribute } from 'postprocessing';
-import { Color, type Data3DTexture, Uniform, Vector2 } from 'three';
+import { Color, type Data3DTexture, LinearSRGBColorSpace, Uniform, Vector2 } from 'three';
 import { BACKGROUND_GLSL } from '../background/BackgroundLayer.ts';
 
 /*
@@ -13,6 +13,15 @@ const COMMON = /* glsl */ `
 uniform vec2 uFull;
 uniform vec2 uOffset;
 uniform float uPxScale;
+// v0.5: the document frame inside the output (render px, bottom-left origin), the effect's
+// centre (full-frame render px), its velocity (frame heights / s, y up), the timeline time
+// (s) and the effect's flow (cycles: anything periodic in uFlow loops seamlessly).
+uniform vec2 uFrameOrigin;
+uniform vec2 uFrameSize;
+uniform vec2 uCenter;
+uniform vec2 uVelocity;
+uniform float uTime;
+uniform float uFlow;
 
 vec2 framePx(const in vec2 uv) { return uOffset + uv * resolution; }
 vec2 tileUv(const in vec2 px) { return (px - uOffset) / resolution; }
@@ -33,6 +42,41 @@ vec2 rotate2(const in vec2 v, const in float a) {
   float c = cos(a); float s = sin(a);
   return vec2(c * v.x - s * v.y, s * v.x + c * v.y);
 }
+const float TAU = 6.28318530718;
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+// Gradient noise in about [-0.7, 0.7], quintic fade.
+float gnoise(const in vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float a = dot(hash22(i) * 2.0 - 1.0, f);
+  float b = dot(hash22(i + vec2(1.0, 0.0)) * 2.0 - 1.0, f - vec2(1.0, 0.0));
+  float c = dot(hash22(i + vec2(0.0, 1.0)) * 2.0 - 1.0, f - vec2(0.0, 1.0));
+  float d = dot(hash22(i + vec2(1.0)) * 2.0 - 1.0, f - vec2(1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+// Noise whose sample point travels around a circle as the flow advances one cycle, so it
+// loops seamlessly; layers travel at whole multiples of the flow.
+float loopNoise(const in vec2 p, const in float flow, const in float radius) {
+  float a = TAU * flow;
+  return gnoise(p + radius * vec2(cos(a), sin(a)));
+}
+// Samples the image at a full-frame pixel, clamped to the frame (tile-aware).
+vec4 frameSample(const in vec2 px) {
+  return texture2D(inputBuffer, tileUv(clamp(px, vec2(0.5), uFull - 0.5)));
+}
+// Mirrored repeat of a full-frame pixel position into the frame.
+vec2 mirrorPx(const in vec2 px) {
+  vec2 t = px / uFull;
+  vec2 m = 1.0 - abs(1.0 - mod(t, 2.0));
+  return m * uFull;
+}
+// One frame height in render pixels (sizes of centred effects are given in frame heights).
+float frameH() { return uFrameSize.y; }
 `;
 
 export interface FrameInfo {
@@ -47,9 +91,34 @@ export interface FrameInfo {
   height: number;
   /** Render pixels per document pixel. */
   pxScale: number;
+  /**
+   * Where the document frame lies in the full output (render pixels, top-left origin), when
+   * it does not fill it (an embed in an element of another aspect). Default: all of it.
+   */
+  region?: { x: number; y: number; width: number; height: number };
+  /** Timeline time in seconds. */
+  time?: number;
 }
 
+/** Per-effect values computed by the stack each frame (see `PostStack`). */
+export interface EffectRuntime {
+  /** Effect centre in frame coordinates (0,0 top-left). */
+  center: readonly [number, number];
+  /** Frame heights per second, y down. */
+  velocity: readonly [number, number];
+  /** Cycles of the effect's own animation (`speed` × time, whole cycles per loop). */
+  flow: number;
+}
+
+export const STILL_RUNTIME: EffectRuntime = { center: [0.5, 0.5], velocity: [0, 0], flow: 0 };
+
 type Uniforms = Map<string, Uniform<unknown>>;
+
+/**
+ * A colour uniform holding *sRGB* values (most effects mix colours in display space): the
+ * hex string is read as-is, without three's sRGB → linear conversion.
+ */
+export const srgb = (hex: string): Color => new Color().setStyle(hex, LinearSRGBColorSpace);
 
 /** Base class: owns the frame uniforms and a typed `set` for params. */
 export class GalbeEffect extends Effect {
@@ -58,6 +127,12 @@ export class GalbeEffect extends Effect {
       ['uFull', new Uniform<unknown>(new Vector2(1, 1))],
       ['uOffset', new Uniform<unknown>(new Vector2())],
       ['uPxScale', new Uniform<unknown>(1)],
+      ['uFrameOrigin', new Uniform<unknown>(new Vector2())],
+      ['uFrameSize', new Uniform<unknown>(new Vector2(1, 1))],
+      ['uCenter', new Uniform<unknown>(new Vector2())],
+      ['uVelocity', new Uniform<unknown>(new Vector2())],
+      ['uTime', new Uniform<unknown>(0)],
+      ['uFlow', new Uniform<unknown>(0)],
     ]);
     for (const [key, value] of Object.entries(uniforms)) map.set(key, new Uniform<unknown>(value));
     super(name, COMMON + body, {
@@ -74,12 +149,45 @@ export class GalbeEffect extends Effect {
       .get('uOffset')!
       .value.set(frame.offsetX, frame.fullHeight - frame.offsetY - frame.height);
     this.uniforms.get('uPxScale')!.value = frame.pxScale;
+    const region = frame.region ?? {
+      x: 0,
+      y: 0,
+      width: frame.fullWidth,
+      height: frame.fullHeight,
+    };
+    this.uniforms
+      .get('uFrameOrigin')!
+      .value.set(region.x, frame.fullHeight - region.y - region.height);
+    this.uniforms.get('uFrameSize')!.value.set(region.width, region.height);
+    this.uniforms.get('uTime')!.value = frame.time ?? 0;
+    this.frameInfo = frame;
+  }
+
+  protected frameInfo: FrameInfo | null = null;
+
+  /** Centre, velocity and flow of this frame (call after `setFrame`). */
+  setRuntime(runtime: EffectRuntime): void {
+    const frame = this.frameInfo;
+    if (!frame) return;
+    const region = frame.region ?? {
+      x: 0,
+      y: 0,
+      width: frame.fullWidth,
+      height: frame.fullHeight,
+    };
+    const [cx, cy] = runtime.center;
+    this.uniforms
+      .get('uCenter')!
+      .value.set(region.x + cx * region.width, frame.fullHeight - (region.y + cy * region.height));
+    this.uniforms.get('uVelocity')!.value.set(runtime.velocity[0], -runtime.velocity[1]);
+    this.uniforms.get('uFlow')!.value = runtime.flow;
   }
 
   set(name: string, value: unknown): void {
     const uniform = this.uniforms.get(name);
     if (!uniform) return;
-    if (uniform.value instanceof Color && typeof value === 'string') uniform.value.set(value);
+    if (uniform.value instanceof Color && typeof value === 'string')
+      uniform.value.setStyle(value, LinearSRGBColorSpace);
     else uniform.value = value;
   }
 }
@@ -135,7 +243,7 @@ uniform float amount;
 uniform bool radial;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   vec2 px = framePx(uv);
-  vec2 fromCentre = (px - uFull * 0.5) / (0.5 * length(uFull));
+  vec2 fromCentre = (px - uCenter) / (0.5 * length(uFrameSize));
   vec2 dir = radial ? fromCentre : vec2(1.0, 0.0);
   vec2 shift = dir * amount * uPxScale / resolution;
   float r = texture2D(inputBuffer, uv + shift).r;
@@ -155,12 +263,12 @@ uniform float offset;
 uniform float softness;
 uniform vec3 color;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  vec2 q = framePx(uv) / uFull - 0.5;
+  vec2 q = (framePx(uv) - uCenter) / uFrameSize;
   float d = length(q) * 1.41421356;
   float v = smoothstep(offset, offset + softness, d) * darkness;
-  outputColor = vec4(mix(inputColor.rgb, color, v), max(inputColor.a, v));
+  outputColor = vec4(mix(inputColor.rgb, toLinear(color), v), max(inputColor.a, v));
 }`,
-    { darkness: 0.55, offset: 0.45, softness: 0.5, color: new Color('#000000') },
+    { darkness: 0.55, offset: 0.45, softness: 0.5, color: srgb('#000000') },
   );
 
 export const createGrainEffect = () =>
@@ -271,8 +379,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       shape: 0,
       size: 10,
       angle: 45,
-      ink: new Color('#111111'),
-      paper: new Color('#f4f1ea'),
+      ink: srgb('#111111'),
+      paper: srgb('#f4f1ea'),
       mix_: 1,
     },
     true,
@@ -314,8 +422,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       palette: 2,
       levels: 2,
       pixelSize: 2,
-      dark: new Color('#14121f'),
-      light: new Color('#f2efe6'),
+      dark: srgb('#14121f'),
+      light: srgb('#f2efe6'),
     },
     true,
   );
@@ -371,8 +479,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     {
       cell: 12,
       colorMode: 0,
-      ink: new Color('#e8ffe8'),
-      background: new Color('#050805'),
+      ink: srgb('#e8ffe8'),
+      background: srgb('#050805'),
       invert: false,
     },
     true,

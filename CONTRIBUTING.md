@@ -95,28 +95,51 @@ An effect has two halves:
      label: 'Posterize',
      description: 'Reduces the number of colour levels.',
      stage: 'display', // 'hdr' runs before tone mapping (bloom, DOF), 'display' after
+     category: 'stylise', // its group in the effect picker
      params: { levels: num('Levels', 6, 2, 32, { integer: true, step: 1, precision: 0 }) },
    }
    ```
 
-2. **Its implementation** — registered in the engine (`packages/engine/src/effects`):
+   Add `centered: true` when the effect sits around a point of the frame (it then gets a
+   centre, a crosshair on the canvas and the auto / pointer / drag motion for free), and
+   `animated: true` with a `speed` param (`speed()` helper) when it moves on its own.
+
+2. **Its implementation** — registered in the engine (`packages/engine/src/effects`). The
+   `galbe()` helper in `PostStack.ts` covers most effects: it creates the effect, passes the
+   frame and runtime, and sets every param as a uniform of the same name (select params
+   arrive as their option index):
+
+   ```ts
+   registerEffect('posterize', galbe('posterize', createPosterizeEffect));
+   ```
+
+   or by hand:
 
    ```ts
    registerEffect('posterize', {
-     create: () => new GalbeEffect('Posterize', glsl, { levels: 6 }),
-     update: (effect, params, frame) => {
-       (effect as GalbeEffect).setFrame(frame);
-       (effect as GalbeEffect).set('levels', params.levels);
+     create: () => createPosterizeEffect(),
+     update: (effect, params, frame, _context, runtime) => {
+       const galbe = effect as GalbeEffect;
+       galbe.setFrame(frame);
+       galbe.setRuntime(runtime);
+       galbe.set('levels', params.levels);
      },
    });
    ```
 
-Rules: effects must be deterministic for a given document (seed any noise; no clock);
-screen-space effects extend `GalbeEffect` and work in **full-frame pixels**
-(`framePx(uv)`, `tileUv(px)`) with sizes multiplied by `uPxScale`, so the viewport matches
-exports and tiled 8K exports have no seams. Colour work happens in display space
-(`toSrgb` / `toLinear`). Write your own GLSL and keep it in the effect's file. Avoid GLSL
-reserved words as identifiers (`active`, `half`, `input`, `output`…).
+Rules: effects must be deterministic for a given document and time (seed any noise; use
+`uTime` / `uFlow`, never a clock); screen-space effects extend `GalbeEffect` and work in
+**full-frame pixels** (`framePx(uv)`, `tileUv(px)`, `frameSample(px)` / `mirrorPx(px)` to
+read another place of the frame) with sizes multiplied by `uPxScale` — or in frame heights
+(`frameH()`) for sizes that follow the frame — so the viewport matches exports and tiled 8K
+exports have no seams. An effect that reads far from each pixel declares its reach
+(`support`) so export tiles are padded. Centred effects use `uCenter` (render pixels) and
+`uVelocity`; animated ones use `uFlow` (whole cycles per loop: anything periodic in it loops
+seamlessly, `loopNoise` gives seamless noise). Colour params arrive as sRGB values; colour
+work happens in display space (`toSrgb` / `toLinear`). Write your own GLSL and keep it in
+the effect's file. Avoid GLSL reserved words as identifiers (`active`, `half`, `input`,
+`output`, `mix` as a uniform…). Add the type to the "every effect renders" e2e test's
+expectations if it can leave a still frame unchanged at its defaults.
 
 ### Add a motion preset
 

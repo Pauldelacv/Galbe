@@ -1,3 +1,4 @@
+import { copyFrameToClipboard } from '../features/export/copyFrame.ts';
 import {
   addText,
   deleteSelection,
@@ -49,6 +50,14 @@ export function createHotkeys(actions: { saveFile: () => void; openFile: () => v
       description: 'Export image or video',
       match: (e) => mod(e) && !e.shiftKey && key(e, 'e'),
       run: () => ui().openDialog('export'),
+    },
+    {
+      id: 'copy-frame',
+      group: 'General',
+      keys: [MOD, '⇧', 'C'],
+      description: 'Copy the frame as PNG',
+      match: (e) => mod(e) && e.shiftKey && key(e, 'c'),
+      run: () => void copyFrameToClipboard(),
     },
     {
       id: 'save',
@@ -144,7 +153,15 @@ export function createHotkeys(actions: { saveFile: () => void; openFile: () => v
       keys: ['Esc'],
       description: 'Deselect',
       match: (e) => e.key === 'Escape',
-      run: () => ui().select([]),
+      run: () => (ui().interact ? ui().setInteract(false) : ui().select([])),
+    },
+    {
+      id: 'interact',
+      group: 'Viewport',
+      keys: ['I'],
+      description: 'Interact: play with pointer and drag effects',
+      match: (e) => plain(e) && key(e, 'i'),
+      run: () => ui().setInteract(!ui().interact),
     },
     {
       id: 'hide',

@@ -18,10 +18,11 @@ import {
 import type { Draft } from 'immer';
 import { Diamond, Power, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
-import { documentApi, useDocumentStore } from '../../state/documentStore.ts';
+import { documentApi, isPreviewing, useDocumentStore } from '../../state/documentStore.ts';
 import { keyTime, usePlaybackStore } from '../../state/playbackStore.ts';
 import { notify } from '../../state/toastStore.ts';
 import { Field, IconButton, Segmented, Select, Toggle } from '../../ui/controls.tsx';
+import { PreviewMenu } from '../../ui/PreviewMenu.tsx';
 import { Section } from '../../ui/Section.tsx';
 import { NumberField } from '../inspector/fields.tsx';
 import styles from './Motion.module.css';
@@ -59,7 +60,7 @@ export function addMotion(type: MotionType, nodeId?: string): void {
     },
     { label: `Add ${MOTION_LABELS[type].toLowerCase()}`, animate: false },
   );
-  usePlaybackStore.setState({ timelineOpen: true });
+  if (!isPreviewing()) usePlaybackStore.setState({ timelineOpen: true });
 }
 
 const removeMotion = (id: string) =>
@@ -93,22 +94,29 @@ function keyTransform(node: SceneNode): void {
 }
 
 function AddMotion({ types, nodeId }: { types: readonly MotionType[]; nodeId?: string }) {
+  const groups = useMemo(
+    () => [
+      {
+        label: nodeId ? 'Layer motions' : 'Camera motions',
+        items: types.map((type) => ({
+          value: type,
+          label: MOTION_LABELS[type],
+          hint: MOTION_HINTS[type],
+          animate: true,
+        })),
+      },
+    ],
+    [types, nodeId],
+  );
+  const add = (type: string) => addMotion(type as MotionType, nodeId);
   return (
-    <Select
-      label="Add a motion"
-      value=""
-      data-testid="add-motion"
-      onChange={(event) => {
-        if (event.target.value) addMotion(event.target.value as MotionType, nodeId);
-      }}
-    >
-      <option value="">Add motion…</option>
-      {types.map((type) => (
-        <option key={type} value={type} title={MOTION_HINTS[type]}>
-          {MOTION_LABELS[type]} — {MOTION_HINTS[type]}
-        </option>
-      ))}
-    </Select>
+    <PreviewMenu
+      label="Add motion"
+      testId="add-motion"
+      groups={groups}
+      onPick={add}
+      onPreview={add}
+    />
   );
 }
 

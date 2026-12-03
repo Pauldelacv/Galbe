@@ -1,5 +1,4 @@
 import {
-  EFFECT_DEFINITIONS,
   type EffectDefinition,
   type EffectParam,
   type EffectSpec,
@@ -18,13 +17,16 @@ import {
 } from 'lucide-react';
 import { type DragEvent, useState } from 'react';
 import { pickFiles } from '../../lib/files.ts';
+import { hoverPreview } from '../../lib/hoverPreview.ts';
 import { useDocumentStore } from '../../state/documentStore.ts';
-import { addEffect, moveEffect, removeEffect, updateEffect } from '../../state/objectActions.ts';
+import { moveEffect, removeEffect, updateEffect } from '../../state/objectActions.ts';
 import { notify } from '../../state/toastStore.ts';
 import { useUiStore } from '../../state/uiStore.ts';
-import { Field, IconButton, Select, Toggle } from '../../ui/controls.tsx';
+import { Button, Field, IconButton, Select, Toggle } from '../../ui/controls.tsx';
 import { ColorField, NumberField } from '../inspector/fields.tsx';
 import { importLutFile } from '../objects/importObjects.ts';
+import { EffectMotionSection } from './EffectMotionSection.tsx';
+import { EffectPicker } from './EffectPicker.tsx';
 import styles from './EffectsPanel.module.css';
 
 const STAGE_HINT =
@@ -51,39 +53,15 @@ export function EffectsPanel() {
 
   return (
     <div className={styles.panel} data-testid="effects-panel">
-      <div className={styles.add}>
-        <Select
-          label="Add effect"
-          value=""
-          data-testid="add-effect"
-          onChange={(event) => {
-            if (event.target.value) addEffect(event.target.value);
-          }}
-        >
-          <option value="">Add an effect…</option>
-          <optgroup label="Light (before tone mapping)">
-            {EFFECT_DEFINITIONS.filter((d) => d.stage === 'hdr').map((definition) => (
-              <option key={definition.type} value={definition.type}>
-                {definition.label}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Look (after tone mapping)">
-            {EFFECT_DEFINITIONS.filter((d) => d.stage === 'display').map((definition) => (
-              <option key={definition.type} value={definition.type}>
-                {definition.label}
-              </option>
-            ))}
-          </optgroup>
-        </Select>
-      </div>
+      <EffectPicker />
 
       {!effects.length && (
         <div className={styles.empty}>
           <Plus />
           <p>
-            No effects yet. Add bloom for glowing materials, film grain, a halftone or a colour
-            grade. Effects show in the viewport and in every export.
+            No effects yet. Add bloom for glowing materials, a liquid or glass lens, a print look or
+            a colour grade. Hover an effect to preview it; effects show in the viewport and in every
+            export.
           </p>
         </div>
       )}
@@ -205,6 +183,7 @@ function EffectParams({
             param={param}
             value={params[key]!}
             assets={assets}
+            previewId={`${effect.id}:${key}`}
             onChange={(value) => setParam(key, param.label, value)}
             onImport={
               param.kind === 'asset'
@@ -222,6 +201,7 @@ function EffectParams({
           />
         );
       })}
+      {definition.centered && <EffectMotionSection effect={effect} definition={definition} />}
     </div>
   );
 }
@@ -230,9 +210,12 @@ function ParamControl({
   param,
   value,
   assets,
+  previewId,
   onChange,
   onImport,
 }: {
+  /** Distinguishes hover previews of different effects. */
+  previewId: string;
   param: EffectParam;
   value: number | boolean | string;
   assets: ReturnType<typeof useDocumentStore.getState>['doc']['assets'];
@@ -280,30 +263,38 @@ function ParamControl({
     case 'asset': {
       const current = String(value);
       const custom = current.startsWith('asset:') ? assets[current.slice(6)] : undefined;
+      const choices = [
+        ...param.builtins,
+        ...(custom ? [{ value: current, label: custom.name }] : []),
+      ];
       return (
-        <Field label={param.label}>
-          <Select
-            label={param.label}
-            value={current}
-            onChange={(event) => {
-              if (event.target.value === '__import') void onImport?.();
-              else onChange(event.target.value);
-            }}
-          >
-            {param.builtins.map((option) => (
-              <option key={option.value} value={option.value}>
+        <div>
+          <Field label={param.label}>
+            {onImport && (
+              <Button size="sm" icon={<FileUp />} onClick={() => void onImport()}>
+                Import .cube…
+              </Button>
+            )}
+          </Field>
+          {/* Looks are buttons rather than a menu, so hovering one previews it. */}
+          <div className={styles.looks} role="radiogroup" aria-label={param.label}>
+            {choices.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={option.value === current}
+                className={styles.look}
+                data-active={option.value === current || undefined}
+                data-testid={`look-${option.value}`}
+                {...hoverPreview(`look:${previewId}:${option.value}`, () => onChange(option.value))}
+                onClick={() => onChange(option.value)}
+              >
                 {option.label}
-              </option>
+              </button>
             ))}
-            {custom && <option value={current}>{custom.name}</option>}
-            <option value="__import">Import .cube…</option>
-          </Select>
-          {onImport && (
-            <IconButton size="sm" label="Import a .cube LUT" onClick={() => void onImport()}>
-              <FileUp />
-            </IconButton>
-          )}
-        </Field>
+          </div>
+        </div>
       );
     }
   }

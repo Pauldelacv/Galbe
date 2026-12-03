@@ -3,7 +3,7 @@ import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
 import { drawWithEffects } from '../engine/cleanRender.ts';
 import { useEvaluatedStore } from '../engine/evaluatedStore.ts';
-import { setViewportRefresh, showFrame } from '../engine/frame.ts';
+import { renderPreroll, setViewportRefresh, showFrame } from '../engine/frame.ts';
 import { controller, publishStatus, setInvalidate, viewport } from '../engine/studioEngine.ts';
 import { useDocumentStore } from '../state/documentStore.ts';
 import { usePlaybackStore } from '../state/playbackStore.ts';
@@ -27,22 +27,61 @@ export function SceneBridge() {
 
     const apply = () => {
       const { time } = usePlaybackStore.getState();
-      const { doc } = showFrame(useDocumentStore.getState().doc, time);
+      const { doc: source, preview } = useDocumentStore.getState();
+      const { doc } = showFrame(preview ?? source, time, { live: true });
       useEvaluatedStore.setState({ doc, time });
       publishStatus();
       invalidate();
     };
     apply();
     setViewportRefresh(apply);
+
+    // Previews of motion presets and moving effects play from the playhead, in a loop.
+    let previewFrame = 0;
+    let previewStart = 0;
+    let previewFrom = 0;
+    const playPreview = (now: number) => {
+      const { preview, previewAnimate } = useDocumentStore.getState();
+      if (!preview || !previewAnimate || usePlaybackStore.getState().playing) {
+        previewFrame = 0;
+        return;
+      }
+      if (!previewStart) {
+        previewStart = now;
+        previewFrom = usePlaybackStore.getState().time;
+      }
+      const duration = Math.max(preview.animation.duration, 1 / preview.animation.fps);
+      const time = (previewFrom + (now - previewStart) / 1000) % duration;
+      const { doc } = showFrame(preview, time, { live: true });
+      useEvaluatedStore.setState({ doc, time });
+      invalidate();
+      previewFrame = requestAnimationFrame(playPreview);
+    };
+
     const unsubscribe = useDocumentStore.subscribe((state, previous) => {
-      if (state.doc !== previous.doc) apply();
+      if (state.doc === previous.doc && state.preview === previous.preview) return;
+      // Trails restart from a fresh pre-roll once an edit is done (not during a drag).
+      if (!useUiStore.getState().interacting) post.resetTemporal();
+      apply();
+      if (state.preview && state.previewAnimate && !previewFrame) {
+        previewStart = 0;
+        previewFrame = requestAnimationFrame(playPreview);
+      }
+    });
+    const unsubscribeUi = useUiStore.subscribe((state, previous) => {
+      if (previous.interacting > 0 && state.interacting === 0) {
+        post.resetTemporal();
+        invalidate();
+      }
     });
     const unsubscribePlayback = usePlaybackStore.subscribe((state, previous) => {
       if (state.playing !== previous.playing) controller.setPlaying(state.playing);
       if (state.time !== previous.time || state.playing !== previous.playing) apply();
     });
     return () => {
+      cancelAnimationFrame(previewFrame);
       unsubscribe();
+      unsubscribeUi();
       unsubscribePlayback();
       setViewportRefresh(() => {});
       controller.setPlaying(false);
@@ -57,6 +96,23 @@ export function SceneBridge() {
   // Pre-passes (contact shadows), then the frame itself, through the effect stack if any.
   // A positive priority tells R3F that this hook renders the frame.
   useFrame(({ gl: renderer, scene: frameScene, camera: frameCamera }) => {
+    // Temporal effects (trail) need the frames before this one: render them first, unless
+    // something is being dragged (the history then lags until the drag ends).
+    const post = viewport.post;
+    if (post?.active && !useUiStore.getState().interacting) {
+      const { doc, preview } = useDocumentStore.getState();
+      renderPreroll(
+        preview ?? doc,
+        // The time shown: the playhead, or the clock of a playing preview.
+        useEvaluatedStore.getState().time,
+        () => {
+          controller.prepareFrame(renderer);
+          post.render(frameScene, frameCamera);
+        },
+        undefined,
+        { live: true },
+      );
+    }
     controller.prepareFrame(renderer);
     drawWithEffects(renderer, frameScene, frameCamera);
   }, 1);

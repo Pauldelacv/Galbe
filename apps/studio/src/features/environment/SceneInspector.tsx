@@ -4,6 +4,7 @@ import { focalLengthToFov, fovToFocalLength } from '@galbe/engine';
 import { Ban, Eye, EyeOff, Focus, ImageUp, RotateCcw, Trash2 } from 'lucide-react';
 import { BUILTIN_BASE_URL } from '../../engine/studioEngine.ts';
 import { pickFiles } from '../../lib/files.ts';
+import { hoverPreview } from '../../lib/hoverPreview.ts';
 import { frameSelection, resetCamera, setFramePreset } from '../../state/actions.ts';
 import { documentApi, useDocumentStore } from '../../state/documentStore.ts';
 import { addLight, removeLight, updateLight } from '../../state/objectActions.ts';
@@ -123,6 +124,11 @@ function EnvironmentSection() {
   const parsed = environment.hdri ? parseAssetUri(environment.hdri) : null;
   const custom = parsed?.scheme === 'asset' ? assets[parsed.id] : undefined;
 
+  const setHdri = (uri: string | null) =>
+    set('Environment', (draft) => {
+      draft.environment.hdri = uri;
+    });
+
   const importFile = async () => {
     const [file] = await pickFiles(HDRI_ACCEPT);
     if (!file) return;
@@ -159,11 +165,9 @@ function EnvironmentSection() {
               className={styles.hdri}
               data-active={environment.hdri === uri || undefined}
               title={`${hdri.name} — ${hdri.description} (${hdri.credit.title}, ${hdri.credit.authors.join(', ')}, CC0)`}
-              onClick={() =>
-                set('Environment', (draft) => {
-                  draft.environment.hdri = uri;
-                })
-              }
+              data-testid={`hdri-${hdri.id.split('/').at(-1)}`}
+              {...hoverPreview(`hdri:${uri}`, () => setHdri(uri))}
+              onClick={() => setHdri(uri)}
             >
               <img
                 src={`${BUILTIN_BASE_URL}${hdri.preview}`}
@@ -180,11 +184,8 @@ function EnvironmentSection() {
           className={styles.hdri}
           data-active={environment.hdri === null || undefined}
           title="No image-based lighting"
-          onClick={() =>
-            set('Environment', (draft) => {
-              draft.environment.hdri = null;
-            })
-          }
+          {...hoverPreview('hdri:none', () => setHdri(null))}
+          onClick={() => setHdri(null)}
         >
           <span className={styles.none}>
             <Ban />

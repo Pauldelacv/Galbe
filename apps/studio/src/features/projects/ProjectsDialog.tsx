@@ -1,4 +1,4 @@
-import { FilePlus2, FolderOpen, LayoutTemplate, Trash2 } from 'lucide-react';
+import { FilePlus2, FolderOpen, ImagePlay, LayoutTemplate, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { pickFiles } from '../../lib/files.ts';
 import { importGalbeFile } from '../../persistence/galbeFiles.ts';
@@ -15,6 +15,7 @@ import { notify } from '../../state/toastStore.ts';
 import { useUiStore } from '../../state/uiStore.ts';
 import { Button, IconButton } from '../../ui/controls.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
+import { pickMediaProject } from './mediaProject.ts';
 import styles from './ProjectsDialog.module.css';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -86,6 +87,18 @@ export function ProjectsDialog() {
             onClick={() => useUiStore.getState().openDialog('templates')}
           >
             From a template
+          </Button>
+          <Button
+            icon={<ImagePlay />}
+            title="Start from an image or a video alone, to apply effects to it"
+            data-testid="new-from-media"
+            onClick={() => {
+              void pickMediaProject().then((opened) => {
+                if (opened) close();
+              });
+            }}
+          >
+            From image or video
           </Button>
           <Button
             variant="primary"

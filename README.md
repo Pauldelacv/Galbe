@@ -11,10 +11,12 @@ embeds — without writing code, without installing anything, without an account
 
 </div>
 
-> **Status: v0.4 — early preview.** Type, Shape (SVG), primitives, 3D objects, materials,
-> lighting, post-processing effects, motion (timeline, keyframes, presets, camera moves), the
-> Cover tool, image and video export, **3D export (GLB, USDZ for AR)**, **interactive embeds**
-> (`<galbe-scene>`) and **12 templates** work today. See the [roadmap](./ROADMAP.md).
+> **Status: v0.5 — early preview.** Type, Shape (SVG), primitives, 3D objects, materials,
+> lighting, **32 effects** (liquid, glass lens, risograph, CRT, trails…) that can follow the
+> pointer, motion (timeline, keyframes, presets, camera moves), the Cover tool, **effects on
+> a photo or a video alone**, image and video export, 3D export (GLB, USDZ for AR),
+> interactive embeds (`<galbe-scene>`) and 12 templates work today. See the
+> [roadmap](./ROADMAP.md).
 
 ![Galbe Studio: viewport, layers and inspector](docs/media/studio.jpg)
 
@@ -39,8 +41,16 @@ embeds — without writing code, without installing anything, without an account
 - **Covers and key visuals.** Linear, radial and mesh gradients, image or video
   backgrounds, flat text overlays for titles and captions, safe zones and grids for social
   formats.
-- **A real look stack.** Bloom, depth of field, LUTs, grain, halftone, dithering, ASCII,
-  glitch… reorderable, live in the viewport and identical in exports.
+- **A real look stack.** 32 effects — bloom, depth of field, LUTs, grain, halftone, ASCII,
+  liquid, ripple, melt, kaleidoscope, pixel sort, risograph, watercolour, oil paint, toon,
+  CRT, mosaic, trails, tilt-shift, glass lens… Hover one to preview it on the canvas,
+  reorder them, and see them identical in exports.
+- **Effects that move and play.** Effects with a centre (lenses, ripples, liquid…) can be
+  placed on the frame, travel a path on their own, follow the pointer or be dragged, with a
+  spring (mass, bounce) — in the studio's **Interact** mode and in embeds.
+- **Photos and clips too.** Start a project from an image or a video alone, stack effects on
+  it and export at its own size and length — no 3D needed. **Ctrl/⌘ ⇧ C** copies the frame
+  as a PNG to paste into Figma, Slides or Notion.
 - **Physically based look.** Chrome, glass with refraction and dispersion, gold, ceramic,
   pearl, holographic foil, matcaps, PBR texture sets… lit by studio and outdoor HDRIs (up to
   4K) and extra lights, with soft contact shadows and a reflective floor.
@@ -92,35 +102,40 @@ work but are not tested yet. Video export uses WebCodecs.
 4. Turn on **Bend**, **Twist** or **Wave** under _Deform_.
 5. Paste an SVG logo (**Ctrl/⌘ V**), or add a **Primitive** or an **Object** from the left
    panel. Select several layers and press **Ctrl/⌘ G** to group them.
-6. Open **Effects** in the inspector and add **Bloom**, **Film grain** or a **LUT**.
+6. Open **Effects** in the inspector, click **Add effect** and hover the list: each effect
+   previews on the canvas. Pick **Glass lens**, set its motion to **Pointer** and press **I**
+   (Interact) to play with it.
 7. Select a layer and pick a preset under **Motion** (Spin, Float, Reveal…). Press **L** for
    the timeline and **Space** to play. Turn on **Auto-key** (**K**), move the playhead and
    change any value to keyframe it.
 8. Click **Cover** for a gradient, image or video background and text overlays.
 9. Press **Ctrl/⌘ E** to export an image, the animation as a video, a **3D** model (GLB /
-   USDZ) or an interactive **Embed** for a web page. Press **?** for every shortcut.
+   USDZ) or an interactive **Embed** for a web page, or **Ctrl/⌘ ⇧ C** to copy the frame.
+   Press **?** for every shortcut.
+
+To treat a photo or a clip instead, open **Projects** (top bar) → **From image or video**.
 
 Drop a `.galbe`, an SVG, a 3D model, a font, an `.hdr`, images or a zipped PBR texture set,
 a video (background, or a video texture on the selected layer) or a `.cube` LUT anywhere on
 the window to import it.
 
-## What's inside (v0.4)
+## What's inside (v0.5)
 
-|               |                                                                                                                                                                                                                                       |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Type**      | Multi-line 3D text, any font, size, alignment, letter spacing, line height, extrusion, bevel (size, depth, segments), bend (arc/wrap), twist, wave                                                                                    |
-| **Shape**     | SVG import or paste, holes (non-zero / even-odd), strokes, per-path materials and visibility, layer gap, extrusion, bevel, deformations                                                                                               |
-| **Objects**   | 8 parametric primitives (sphere, rounded box, torus, capsule, cylinder, cone, ring, noise blob); GLB / GLTF / FBX / OBJ import with fit size, pivot and material override                                                             |
-| **Materials** | 14 original presets + every physical parameter, 8 original matcaps (+ import), holographic layer, PBR textures (colour, normal, roughness, metalness, AO, emission, opacity) with UV controls, your own material library              |
-| **Effects**   | Bloom, depth of field, colour adjust, LUT (.cube + 6 looks), chromatic aberration, vignette, film grain, halftone, dithering, pixelate, ASCII, glitch — reorderable                                                                   |
-| **Lighting**  | 7 CC0 HDRIs (1K bundled, 2K/4K on demand) + `.hdr` import, directional / point / spot lights, contact shadows, reflective floor, tone mapping, exposure, focal length                                                                 |
-| **Motion**    | Timeline (duration, 24–60 fps, loop), keyframes on any number or colour with 12 easings, auto-key, motion presets (spin, float, swing, per-letter wave and reveal, material transition), camera orbit / truck / dolly, video textures |
-| **Cover**     | Linear, radial and mesh gradients (6 presets), image and video backgrounds (cover / contain / stretch), 2D text overlays (any font, animatable), safe zones, rule of thirds, golden ratio and column grids                            |
-| **Formats**   | 1:1, 4:5, 9:16, 16:9, A4 @300 dpi, custom                                                                                                                                                                                             |
-| **Export**    | PNG / JPG / WebP, 1× to 8×, up to 8192 px, transparent background; MP4 (H.264), WebM (VP9, alpha), PNG sequence — frame-accurate; GLB (glTF 2.0, PBR extensions, animation) and USDZ (AR Quick Look) at a real-world size             |
-| **Embed**     | `<galbe-scene>` web component: orbit, pointer follow or scroll-driven playback, autoplay, transparency; single self-contained HTML file or player + scene files with a snippet                                                        |
-| **Templates** | 12 original templates (type, logo, social, objects, motion, print) in every format, opened as new projects                                                                                                                            |
-| **Projects**  | IndexedDB autosave with thumbnails, project list, `.galbe` save/open, undo/redo with a history panel, groups                                                                                                                          |
+|               |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Type**      | Multi-line 3D text, any font, size, alignment, letter spacing, line height, extrusion, bevel (size, depth, segments), bend (arc/wrap), twist, wave                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Shape**     | SVG import or paste, holes (non-zero / even-odd), strokes, per-path materials and visibility, layer gap, extrusion, bevel, deformations                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Objects**   | 8 parametric primitives (sphere, rounded box, torus, capsule, cylinder, cone, ring, noise blob); GLB / GLTF / FBX / OBJ import with fit size, pivot and material override                                                                                                                                                                                                                                                                                                                                                                 |
+| **Materials** | 14 original presets + every physical parameter, 8 original matcaps (+ import), holographic layer, PBR textures (colour, normal, roughness, metalness, AO, emission, opacity) with UV controls, your own material library                                                                                                                                                                                                                                                                                                                  |
+| **Effects**   | 32, by category — light: bloom, depth of field; colour: adjust, LUT (.cube + 6 looks), vignette, gradient map; distort: liquid, ripple, waves, melt, stretch, lens distortion, glass lens, kaleidoscope, mirror, grid repeat; stylise: pixelate, ASCII, glitch, mosaic, pixel sort, oil paint, watercolour, toon / edges; print & screen: halftone, dithering, risograph, CRT; lens & film: chromatic aberration, film grain, tilt-shift, trail. Hover preview, reorderable; movable centre with auto / pointer / drag motion and springs |
+| **Lighting**  | 7 CC0 HDRIs (1K bundled, 2K/4K on demand) + `.hdr` import, directional / point / spot lights, contact shadows, reflective floor, tone mapping, exposure, focal length                                                                                                                                                                                                                                                                                                                                                                     |
+| **Motion**    | Timeline (duration, 24–60 fps, loop), keyframes on any number or colour with 12 easings, auto-key, motion presets (spin, float, swing, per-letter wave and reveal, material transition), camera orbit / truck / dolly, video textures                                                                                                                                                                                                                                                                                                     |
+| **Cover**     | Linear, radial and mesh gradients (6 presets), image and video backgrounds (cover / contain / stretch), 2D text overlays (any font, animatable), safe zones, rule of thirds, golden ratio and column grids                                                                                                                                                                                                                                                                                                                                |
+| **Formats**   | 1:1, 4:5, 9:16, 16:9, A4 @300 dpi, custom                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Export**    | PNG / JPG / WebP, 1× to 8×, up to 8192 px, transparent background; MP4 (H.264), WebM (VP9, alpha), PNG sequence — frame-accurate; GLB (glTF 2.0, PBR extensions, animation) and USDZ (AR Quick Look) at a real-world size                                                                                                                                                                                                                                                                                                                 |
+| **Embed**     | `<galbe-scene>` web component: orbit, pointer follow or scroll-driven playback, pointer and drag effects with springs, autoplay, transparency; single self-contained HTML file or player + scene files with a snippet                                                                                                                                                                                                                                                                                                                     |
+| **Templates** | 12 original templates (type, logo, social, objects, motion, print) in every format, opened as new projects                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **Projects**  | IndexedDB autosave with thumbnails, project list, `.galbe` save/open, projects from an image or a video (its size and length), hover previews as one undo step, undo/redo with a history panel, groups, copy frame as PNG                                                                                                                                                                                                                                                                                                                 |
 
 ## Project layout
 

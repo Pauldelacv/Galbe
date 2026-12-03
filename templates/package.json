@@ -1,6 +1,6 @@
 {
   "name": "@galbe/templates",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Galbe's bundled templates: original scenes written as code, shipped as .galbe files.",
   "license": "MIT",

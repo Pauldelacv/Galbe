@@ -1,0 +1,123 @@
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+}
+
+.trigger {
+  width: 100%;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-3);
+  max-height: 360px;
+  padding: var(--g-space-3);
+  overflow-y: auto;
+  border-radius: var(--g-radius-md);
+  background: var(--g-bg-raised);
+  box-shadow: inset 0 0 0 1px var(--g-border);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--g-space-2);
+  height: var(--g-control-height-sm);
+  padding: 0 var(--g-space-3);
+  border-radius: var(--g-radius-sm);
+  background: var(--g-bg-control);
+  color: var(--g-text-faint);
+}
+
+.search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--g-accent);
+}
+
+.search svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--g-text-strong);
+  font-size: var(--g-text-sm);
+}
+
+.search input:focus-visible {
+  outline: none;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-space-2);
+}
+
+.groupLabel {
+  margin: 0;
+  color: var(--g-text-faint);
+  font-size: var(--g-text-xs);
+  font-weight: var(--g-weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-space-1);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--g-space-2);
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--g-space-3);
+  border: 0;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-bg-control);
+  color: var(--g-text);
+  font-size: var(--g-text-sm);
+  text-align: left;
+  transition: background var(--g-duration-fast) var(--g-ease);
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--g-accent-soft);
+  color: var(--g-text-strong);
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--g-accent-soft);
+  color: var(--g-accent-hover);
+  font-size: 9px;
+  font-weight: var(--g-weight-bold);
+}
+
+.none {
+  margin: 0;
+  color: var(--g-text-muted);
+  font-size: var(--g-text-xs);
+}

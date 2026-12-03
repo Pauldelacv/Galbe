@@ -9,6 +9,7 @@ import {
   type EffectSpec,
   extensionOf,
   findNode,
+  getEffectDefinition,
   groupNodes,
   invert,
   type Light,
@@ -28,7 +29,7 @@ import type { Draft } from 'immer';
 import { controller } from '../engine/studioEngine.ts';
 import { putAsset } from '../persistence/assetStore.ts';
 import { frameSelection } from './actions.ts';
-import { documentApi } from './documentStore.ts';
+import { documentApi, isPreviewing } from './documentStore.ts';
 import { notify } from './toastStore.ts';
 import { useUiStore } from './uiStore.ts';
 
@@ -242,8 +243,10 @@ export function moveLayer(id: string, parentId: string | null, index?: number): 
 
 export function addEffect(type: string): void {
   const effect = createEffect(type);
-  documentApi.update((draft) => void draft.effects.push(effect), { label: 'Add effect' });
-  useUiStore.getState().setExpandedEffect(effect.id);
+  documentApi.update((draft) => void draft.effects.push(effect), {
+    label: `Add ${getEffectDefinition(type)?.label ?? 'effect'}`,
+  });
+  if (!isPreviewing()) useUiStore.getState().setExpandedEffect(effect.id);
 }
 
 export function removeEffect(id: string): void {

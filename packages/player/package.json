@@ -1,6 +1,6 @@
 {
   "name": "@galbe/player",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Galbe embed player: the <galbe-scene> web component, built on @galbe/engine (no React).",
   "license": "MIT",
   "type": "module",

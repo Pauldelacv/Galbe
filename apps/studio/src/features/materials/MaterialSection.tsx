@@ -14,6 +14,7 @@ import { BookmarkPlus, ImageUp, X } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { BUILTIN_BASE_URL } from '../../engine/studioEngine.ts';
 import { pickFiles } from '../../lib/files.ts';
+import { hoverPreview } from '../../lib/hoverPreview.ts';
 import { putAsset } from '../../persistence/assetStore.ts';
 import {
   libraryItemSpec,
@@ -68,6 +69,10 @@ export function MaterialSection({ nodes }: { nodes: MeshNode[] }) {
     );
   }
 
+  const applyPreset = (presetId: string) => {
+    const { id: _id, ...spec } = createMaterial(presetId);
+    replaceSpecs(ids, spec, `Material: ${getMaterialPreset(presetId)!.name}`);
+  };
   const activePreset = ids.every((id) => materials[id]?.preset === first.preset)
     ? first.preset
     : undefined;
@@ -131,10 +136,10 @@ export function MaterialSection({ nodes }: { nodes: MeshNode[] }) {
                 title={`${preset.name} — ${preset.description}`}
                 aria-label={preset.name}
                 data-testid={`material-${preset.id}`}
-                onClick={() => {
-                  const { id: _id, ...spec } = createMaterial(preset.id);
-                  replaceSpecs(ids, spec, `Material: ${getMaterialPreset(preset.id)!.name}`);
-                }}
+                {...hoverPreview(`material:${ids.join()}:${preset.id}`, () =>
+                  applyPreset(preset.id),
+                )}
+                onClick={() => applyPreset(preset.id)}
               >
                 <span className={styles.swatch} style={{ background: preset.swatch }} />
                 <span className={styles.presetName}>{preset.name}</span>
@@ -151,25 +156,26 @@ export function MaterialSection({ nodes }: { nodes: MeshNode[] }) {
               {library.map((item) => {
                 const parsed = libraryItemSpec(item);
                 if (!parsed) return null;
+                const apply = () =>
+                  documentApi.update(
+                    (draft) => {
+                      for (const asset of parsed.assets) draft.assets[asset.id] = asset;
+                      for (const id of ids)
+                        draft.materials[id] = {
+                          ...structuredClone(parsed.spec),
+                          id,
+                        } as MaterialSpec;
+                    },
+                    { label: `Material: ${item.name}` },
+                  );
                 return (
                   <div key={item.id} className={styles.libraryItem}>
                     <button
                       type="button"
                       className={styles.preset}
                       title={`${item.name} (from your library)`}
-                      onClick={() =>
-                        documentApi.update(
-                          (draft) => {
-                            for (const asset of parsed.assets) draft.assets[asset.id] = asset;
-                            for (const id of ids)
-                              draft.materials[id] = {
-                                ...structuredClone(parsed.spec),
-                                id,
-                              } as MaterialSpec;
-                          },
-                          { label: `Material: ${item.name}` },
-                        )
-                      }
+                      {...hoverPreview(`material:${ids.join()}:library:${item.id}`, apply)}
+                      onClick={apply}
                     >
                       <span
                         className={styles.swatch}
@@ -229,6 +235,16 @@ function MatcapPicker({ ids, current }: { ids: readonly string[]; current: strin
       { label: 'Import matcap' },
     );
   };
+  const apply = (matcapId: string) => {
+    const matcap = BUILTIN_MATCAPS.find((candidate) => candidate.id === matcapId);
+    if (!matcap) return;
+    updateMaterials(ids, `Matcap: ${matcap.name}`, (m) => {
+      if (m.type !== 'matcap') return;
+      m.matcap = builtinUri(matcap.id);
+      m.preset = matcap.id;
+      m.name = matcap.name;
+    });
+  };
   return (
     <div className={styles.presets} role="group" aria-label="Matcaps">
       {BUILTIN_MATCAPS.map((matcap) => {
@@ -241,14 +257,8 @@ function MatcapPicker({ ids, current }: { ids: readonly string[]; current: strin
             data-active={current === uri || undefined}
             title={matcap.name}
             data-testid={`matcap-${matcap.id.split('/')[1]}`}
-            onClick={() =>
-              updateMaterials(ids, `Matcap: ${matcap.name}`, (m) => {
-                if (m.type !== 'matcap') return;
-                m.matcap = uri;
-                m.preset = matcap.id;
-                m.name = matcap.name;
-              })
-            }
+            {...hoverPreview(`matcap:${ids.join()}:${matcap.id}`, () => apply(matcap.id))}
+            onClick={() => apply(matcap.id)}
           >
             <img className={styles.swatch} src={`${BUILTIN_BASE_URL}${matcap.file}`} alt="" />
             <span className={styles.presetName}>{matcap.name}</span>

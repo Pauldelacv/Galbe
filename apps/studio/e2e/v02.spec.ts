@@ -113,8 +113,10 @@ test('effects render in the viewport and in exports', async ({ page }) => {
   const errors = collectErrors(page);
   const before = await viewportPixel(page, 4, 4);
   await page.getByRole('radio', { name: /^Effects/ }).click();
-  await page.getByTestId('add-effect').selectOption('vignette');
-  await page.getByTestId('add-effect').selectOption('bloom');
+  await page.getByTestId('add-effect').click();
+  await page.getByTestId('add-effect-vignette').click();
+  await page.getByTestId('add-effect').click();
+  await page.getByTestId('add-effect-bloom').click();
   await expect(page.getByTestId('effect-vignette')).toBeVisible();
   // Vignette darkens the corner; the flat background stays opaque.
   const after = await viewportPixel(page, 4, 4);
@@ -122,7 +124,8 @@ test('effects render in the viewport and in exports', async ({ page }) => {
   expect(after[0]!).toBeLessThan(before[0]!);
 
   // Removing DOF used to break the stack: add and remove it, effects keep working.
-  await page.getByTestId('add-effect').selectOption('dof');
+  await page.getByTestId('add-effect').click();
+  await page.getByTestId('add-effect-dof').click();
   await page.getByTestId('effect-dof').getByRole('button', { name: 'Remove' }).click();
   expect((await viewportPixel(page, 4, 4))[3]).toBe(255);
 

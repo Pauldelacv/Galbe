@@ -1,5 +1,6 @@
 import {
   Clapperboard,
+  ClipboardCopy,
   Download,
   FolderOpen,
   HelpCircle,
@@ -11,6 +12,7 @@ import {
   Save,
   Undo2,
 } from 'lucide-react';
+import { copyFrameToClipboard } from '../features/export/copyFrame.ts';
 import { MOD } from '../lib/hotkeys.ts';
 import { redo, undo } from '../state/actions.ts';
 import { documentApi, useDocumentStore } from '../state/documentStore.ts';
@@ -146,6 +148,13 @@ export function TopBar({
           onClick={() => togglePanel('right')}
         >
           <PanelRight />
+        </IconButton>
+        <IconButton
+          label={`Copy frame as PNG (${MOD}⇧C)`}
+          onClick={() => void copyFrameToClipboard()}
+          data-testid="copy-frame"
+        >
+          <ClipboardCopy />
         </IconButton>
         <Button
           variant="primary"

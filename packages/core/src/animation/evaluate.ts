@@ -1,3 +1,4 @@
+import { type EffectSpec, effectIsAnimated } from '../effects.ts';
 import type {
   Animation,
   CameraMotion,
@@ -115,12 +116,15 @@ export interface EvaluatedScene {
 }
 
 /** Whether the document has anything that changes over time. */
-export function isAnimated(doc: Pick<GalbeDocument, 'animation' | 'background'>): boolean {
+export function isAnimated(
+  doc: Pick<GalbeDocument, 'animation' | 'background'> & { effects?: readonly EffectSpec[] },
+): boolean {
   const { tracks, motions } = doc.animation;
   return (
     tracks.some((track) => track.enabled && track.keyframes.length > 1) ||
     motions.some((motion) => motion.enabled) ||
-    doc.background.type === 'video'
+    doc.background.type === 'video' ||
+    !!doc.effects?.some(effectIsAnimated)
   );
 }
 

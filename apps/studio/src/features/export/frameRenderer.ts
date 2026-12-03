@@ -11,7 +11,7 @@ import {
 } from '@galbe/exporters';
 import type { PerspectiveCamera } from 'three';
 import { drawWithEffects, hideEditorHelpers } from '../../engine/cleanRender.ts';
-import { showFrame } from '../../engine/frame.ts';
+import { renderPreroll, showFrame } from '../../engine/frame.ts';
 import { controller, viewport } from '../../engine/studioEngine.ts';
 import { overlayFontFamily, overlayFontsReady } from '../cover/overlayFonts.ts';
 
@@ -56,31 +56,56 @@ export async function renderFrame(
   const background = scene.background;
   const layerVisible = controller.background.mesh.visible;
   const restoreHelpers = hideEditorHelpers(scene);
+  const maxTileSize = gpuTileLimit(gl.getContext());
+  // Screen-space effects read neighbouring pixels: pad tiles by their reach. Effects that
+  // can read anywhere (mirror, kaleidoscope…) need the frame in one tile, which every GPU
+  // gives up to its limit (16K on most desktops); beyond it the padding is capped.
+  const reach = viewport.post?.active ? viewport.post.support : 0;
+  const padding = Math.min(
+    Math.max(48, Math.ceil(reach * (options.width / doc.frame.width))),
+    Math.floor(maxTileSize / 4),
+  );
+  const hideBackground = () => {
+    if (options.transparent) {
+      scene.background = null;
+      controller.background.mesh.visible = false;
+    }
+  };
   try {
     const { canvas } = await composeImage({
       width: options.width,
       height: options.height,
       fill: options.fill ?? null,
-      maxTileSize: gpuTileLimit(gl.getContext()),
-      // Screen-space effects read neighbouring pixels: pad tiles by their reach.
-      padding: Math.max(
-        48,
-        Math.ceil(
-          (viewport.post?.active ? viewport.post.support : 0) * (options.width / doc.frame.width),
-        ),
-      ),
+      maxTileSize,
+      padding,
       ...(options.canvas ? { canvas: options.canvas } : {}),
       renderTile: createThreeTileRenderer({
         renderer: gl,
         scene,
         camera,
-        beforeRender: () => {
-          if (options.transparent) {
-            scene.background = null;
-            controller.background.mesh.visible = false;
-          }
+        beforeRender: hideBackground,
+        draw: (renderer, drawScene, drawCamera, view) => {
+          // Temporal effects (trail): render the frames before this one for this tile.
+          const postView = {
+            fullWidth: view.full.width,
+            fullHeight: view.full.height,
+            offsetX: view.tile.renderX,
+            offsetY: view.tile.renderY,
+          };
+          renderPreroll(
+            doc,
+            time,
+            () => {
+              hideBackground();
+              controller.prepareFrame(renderer);
+              viewport.post?.render(drawScene, drawCamera, postView);
+            },
+            postView,
+          );
+          hideBackground();
+          controller.prepareFrame(renderer);
+          drawWithEffects(renderer, drawScene, drawCamera, view);
         },
-        draw: drawWithEffects,
       }),
       afterCompose: (context: ComposeContext, size) =>
         drawOverlays(
